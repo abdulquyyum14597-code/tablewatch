@@ -21,13 +21,18 @@ MAX_WIDTH = 1280
 
 
 def to_web_video(src: Path, dst: Path, max_seconds: float | None = None) -> None:
-    """Re-encodes to H.264 so every browser can play it. Drops sound and metadata."""
+    """Re-encodes to H.264 at a steady 25 frames per second, so frame numbers give true times. Drops sound."""
     cmd = [imageio_ffmpeg.get_ffmpeg_exe(), "-y", "-v", "error", "-i", str(src)]
     if max_seconds:
         cmd += ["-t", str(max_seconds)]
-    cmd += ["-an", "-map_metadata", "-1", "-vf", f"scale='min({MAX_WIDTH},iw)':-2", "-c:v", "libx264"]
+    cmd += ["-an", "-map_metadata", "-1", "-vf", f"fps=25,scale='trunc(min({MAX_WIDTH},iw)/2)*2':-2", "-c:v", "libx264"]
     cmd += ["-preset", "veryfast", "-crf", "26", "-pix_fmt", "yuv420p", "-movflags", "+faststart", str(dst)]
     subprocess.run(cmd, check=True, timeout=600, stdin=subprocess.DEVNULL)
+
+
+def is_video(head: bytes) -> bool:
+    """MP4, MOV, WebM, MKV or AVI by the first bytes. Playlists could make ffmpeg open other files."""
+    return head[4:8] in (b"ftyp", b"moov", b"mdat", b"wide", b"free") or head[:4] in (b"\x1aE\xdf\xa3", b"RIFF")
 
 
 def probe(path: Path) -> tuple[float, float, int, int]:
@@ -35,9 +40,9 @@ def probe(path: Path) -> tuple[float, float, int, int]:
     fps, n = cap.get(cv2.CAP_PROP_FPS), cap.get(cv2.CAP_PROP_FRAME_COUNT)
     w, h = int(cap.get(3)), int(cap.get(4))
     cap.release()
-    if not fps or n < 1 or not w:
+    if not fps or not w:
         raise ValueError("This file is not a readable video.")
-    return n / fps, fps, w, h
+    return max(n, 0) / fps, fps, w, h
 
 
 def frame_at(path: Path, t: float) -> np.ndarray:
@@ -70,6 +75,7 @@ def analyze(vid: str) -> dict:
     duration, fps, w, h = probe(path)
     store.update_meta(vid, status="working", progress=0, duration=duration, width=w, height=h)
     step = max(1, round(fps / SAMPLE_FPS))
+    store.update_meta(vid, step=step / fps)
     model = YOLO(MODEL)
     cap = cv2.VideoCapture(str(path))
     rows, best, hists = [], {}, defaultdict(list)
@@ -90,16 +96,12 @@ def analyze(vid: str) -> dict:
                     if len(hists[tid]) < 40:
                         hists[tid].append(clothing_histogram(crop))
                     if tid not in best or crop.size > best[tid][0]:
-                        best[tid] = (crop.size, t, crop.copy())
+                        best[tid] = (crop.size, t)
             if i % (step * 25) == 0:
                 store.update_meta(vid, progress=round(i / fps / duration, 2))
         i += 1
     cap.release()
 
-    crops = store.folder(vid) / "crops"
-    crops.mkdir(exist_ok=True)
-    for tid, (_, _, crop) in best.items():
-        cv2.imwrite(str(crops / f"{tid}.jpg"), crop)
     con = store.connect(vid)
     with con:
         con.executescript("DELETE FROM boxes; DELETE FROM people; DELETE FROM answers;")

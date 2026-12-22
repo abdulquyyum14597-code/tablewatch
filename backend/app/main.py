@@ -1,5 +1,6 @@
 """HTTP API. Samples are public and read-only. An upload is reachable only with its random id."""
 
+import asyncio
 import os
 import secrets
 import shutil
@@ -13,7 +14,7 @@ from typing import Literal
 from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, Field
 
 from app import agent, analyze, events, store
@@ -25,17 +26,42 @@ MAX_SECONDS = 60
 UPLOADS_PER_DAY = int(os.environ.get("UPLOADS_PER_DAY", "3"))
 QUESTIONS_PER_HOUR = int(os.environ.get("QUESTIONS_PER_HOUR", "20"))
 _hits: dict[tuple, deque] = defaultdict(deque)
+MAX_QUEUE = 3
+JOB_TIMEOUT_S = 20 * 60
 _one_job = threading.Semaphore(1)
+_queue: set[str] = set()
 
 
 @asynccontextmanager
 async def lifespan(_):
     store.DATA.mkdir(parents=True, exist_ok=True)
-    store.delete_expired()
+
+    async def clean():
+        while True:
+            store.delete_expired()
+            await asyncio.sleep(1800)
+
+    task = asyncio.create_task(clean())
     yield
+    task.cancel()
 
 
 app = FastAPI(title="TableWatch", lifespan=lifespan)
+
+
+@app.middleware("http")
+async def refuse_large_bodies(request: Request, call_next):
+    """Checked before the body is read. The server never reads more than the stated length."""
+    if request.method in ("POST", "PUT"):
+        size = request.headers.get("content-length", "")
+        if not size.isdigit():
+            return JSONResponse({"detail": "The request has no length."}, 411)
+        if int(size) > MAX_BYTES + 100_000:
+            return JSONResponse({"detail": "The file is larger than 50 MB."}, 413)
+    return await call_next(request)
+
+
+# Added last, so it is the outer layer and refusals above carry its headers too.
 app.add_middleware(
     CORSMiddleware,
     allow_origins=os.environ.get("CORS_ORIGINS", "http://localhost:3000").split(","),
@@ -71,14 +97,21 @@ def ready_or_409(vid: str) -> dict:
 def run_job(vid: str) -> None:
     """Analyses one upload. modal_app.py replaces this with a GPU job."""
     with _one_job:
+        raw, video = store.folder(vid) / "raw", store.folder(vid) / "video.mp4"
         try:
+            analyze.to_web_video(raw, video, MAX_SECONDS)
+            raw.unlink()
             analyze.analyze(vid)
         except Exception as e:
             print("analysis failed", vid, repr(e))
+            raw.unlink(missing_ok=True)
             store.update_meta(vid, status="failed", error="The video could not be analysed.")
+        finally:
+            _queue.discard(vid)
 
 
 def start_job(vid: str) -> None:
+    _queue.add(vid)
     threading.Thread(target=run_job, args=(vid,), daemon=True).start()
 
 
@@ -114,10 +147,13 @@ def upload(request: Request, file: UploadFile):
     store.delete_expired()
     if (file.size or 0) > MAX_BYTES:
         raise HTTPException(413, "The file is larger than 50 MB.")
+    if len(_queue) >= MAX_QUEUE:
+        raise HTTPException(503, "Several videos are being analysed. Please try again in a few minutes.")
     limit(request, "uploads per day", UPLOADS_PER_DAY, 86400)
     vid = secrets.token_urlsafe(16)
     folder = store.folder(vid)
-    folder.mkdir(parents=True)
+    name = Path(file.filename or "My video").stem[:60]
+    meta = store.update_meta(vid, name=name, sample=False, created=time.time(), status="queued", progress=0)
     raw = folder / "raw"
     try:
         size = 0
@@ -127,19 +163,18 @@ def upload(request: Request, file: UploadFile):
                 if size > MAX_BYTES:
                     raise HTTPException(413, "The file is larger than 50 MB.")
                 f.write(chunk)
+        with raw.open("rb") as f:
+            if not analyze.is_video(f.read(12)):
+                raise ValueError("not a video")
         duration, *_ = analyze.probe(raw)
         if duration > MAX_SECONDS + 1:
             raise HTTPException(413, f"The video is longer than {MAX_SECONDS} seconds.")
-        analyze.to_web_video(raw, folder / "video.mp4", MAX_SECONDS)
     except HTTPException:
         shutil.rmtree(folder, ignore_errors=True)
         raise
     except Exception:
         shutil.rmtree(folder, ignore_errors=True)
         raise HTTPException(415, "This file is not a readable video.") from None
-    raw.unlink()
-    name = Path(file.filename or "My video").stem[:60]
-    meta = store.update_meta(vid, name=name, sample=False, created=time.time(), status="queued", progress=0)
     start_job(vid)
     return meta
 
@@ -147,6 +182,8 @@ def upload(request: Request, file: UploadFile):
 @app.get("/api/videos/{vid}")
 def video_info(vid: str):
     meta = meta_or_404(vid)
+    if meta["status"] in ("queued", "working") and time.time() - meta["created"] > JOB_TIMEOUT_S:
+        return store.update_meta(vid, status="failed", error="The analysis stopped before it finished.")
     if meta["status"] != "ready":
         return meta
     scene = Scene(vid)
@@ -165,7 +202,7 @@ def boxes(vid: str):
     """All boxes for drawing over the video: {time: [[id, x1, y1, x2, y2], ...]}"""
     ready_or_409(vid)
     out: dict[float, list] = defaultdict(list)
-    for t, tid, *xy in store.load_boxes(vid):
+    for t, tid, *xy in events.steady(store.load_boxes(vid)):
         out[t].append([tid, *(round(v, 4) for v in xy)])
     return out
 
@@ -191,3 +228,5 @@ def ask(vid: str, body: Question, request: Request):
         return agent.ask(vid, body.question)
     except agent.RateLimited:
         raise HTTPException(429, "The free AI limit is used up for now. Try a suggested question.") from None
+    except agent.Unavailable:
+        raise HTTPException(503, "The AI service did not give an answer. Please try again.") from None

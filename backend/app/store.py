@@ -1,4 +1,4 @@
-"""One folder per video: video.mp4, meta.json, events.db, crops/. Delete the folder and all its data is gone."""
+"""One folder per video: video.mp4, meta.json, events.db. Delete the folder and all its data is gone."""
 
 import json
 import os
@@ -24,7 +24,16 @@ def load_meta(vid: str) -> dict:
     path = folder(vid) / "meta.json"
     if not path.exists():
         raise KeyError(vid)
-    return json.loads(path.read_text("utf-8"))
+    meta = json.loads(path.read_text("utf-8"))
+    if expired(meta):
+        shutil.rmtree(path.parent, ignore_errors=True)
+        raise KeyError(vid)
+    return meta
+
+
+def expired(meta: dict, now: float | None = None) -> bool:
+    """Visitor uploads live for 24 hours. Samples stay."""
+    return not meta.get("sample") and (now or time.time()) - meta.get("created", 0) > UPLOAD_TTL_S
 
 
 def update_meta(vid: str, **changes) -> dict:
@@ -92,7 +101,7 @@ def delete_expired(now: float | None = None) -> list[str]:
     gone = []
     for path in DATA.glob("*/meta.json"):
         meta = json.loads(path.read_text("utf-8"))
-        if not meta.get("sample") and now - meta.get("created", 0) > UPLOAD_TTL_S:
+        if expired(meta, now):
             shutil.rmtree(path.parent, ignore_errors=True)
             gone.append(meta["id"])
     return gone

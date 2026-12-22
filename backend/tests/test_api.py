@@ -19,7 +19,10 @@ def fake_video(monkeypatch, seconds):
     monkeypatch.setattr(main.analyze, "to_web_video", lambda a, b, s=None: b.write_bytes(b"x"))
 
 
-def send(api, data=b"abc"):
+MP4 = b"\0\0\0\x18ftypisom"
+
+
+def send(api, data=MP4):
     return api.post("/api/videos", files={"file": ("my clip.mp4", data)})
 
 
@@ -28,7 +31,6 @@ def test_upload_is_private_and_limited(api, monkeypatch):
     r = send(api)
     assert r.status_code == 201 and len(r.json()["id"]) >= 20
     assert r.json()["id"] not in [v["id"] for v in api.get("/api/videos").json()]
-    assert not (store.folder(r.json()["id"]) / "raw").exists()
     send(api), send(api)
     assert send(api).status_code == 429
 
@@ -38,6 +40,7 @@ def test_upload_rejects_long_large_and_broken_files(api, monkeypatch):
     assert send(api, b"not a video").status_code == 415
     fake_video(monkeypatch, 90)
     assert send(api).status_code == 413
+    assert send(api, b"#EXTM3U\nfile:///etc/passwd").status_code == 415
     monkeypatch.setattr(main, "MAX_BYTES", 2)
     assert send(api).status_code == 413
     assert len(list(store.DATA.iterdir())) == before  # nothing is left behind
@@ -88,3 +91,42 @@ def test_ai_limit_gives_a_clear_message(api, video, monkeypatch):
     monkeypatch.setattr(agent, "ask", limited)
     r = api.post(f"/api/videos/{video('lim')}/ask", json={"question": "Anything?"})
     assert r.status_code == 429 and "limit" in r.json()["detail"]
+
+
+def test_large_body_is_refused_before_it_is_read(api):
+    r = api.post("/api/videos", content=b"x", headers={"content-length": str(10**10)})
+    assert r.status_code == 413
+    assert api.post("/api/videos", content=iter([b"x"])).status_code == 411
+
+
+def test_uploads_wait_their_turn(api, monkeypatch):
+    fake_video(monkeypatch, 20)
+    monkeypatch.setattr(main, "_queue", {"a", "b", "c"})
+    assert send(api).status_code == 503
+
+
+def test_job_failure_is_reported_and_leaves_no_raw_file(video):
+    vid = video("broken", sample=False, created=time.time(), status="queued")
+    (store.folder(vid) / "raw").write_bytes(b"junk")
+    main.run_job(vid)
+    assert store.load_meta(vid)["status"] == "failed" and not (store.folder(vid) / "raw").exists()
+
+
+def test_a_job_that_died_is_marked_failed(api, video):
+    vid = video("dead", sample=False, created=time.time() - 3600, status="working")
+    assert api.get(f"/api/videos/{vid}").json()["status"] == "failed"
+
+
+def test_expired_upload_is_gone_even_before_the_cleanup(api, video):
+    vid = video("late", sample=False, created=time.time() - 25 * 3600)
+    assert api.get(f"/api/videos/{vid}/file").status_code == 404 and not store.folder(vid).exists()
+
+
+def test_ai_failure_gives_a_clear_message(api, video, monkeypatch):
+    monkeypatch.setenv("GROQ_API_KEY", "x")
+
+    def broken(*a):
+        raise agent.Unavailable
+
+    monkeypatch.setattr(agent, "ask", broken)
+    assert api.post(f"/api/videos/{video('brk')}/ask", json={"question": "Anything?"}).status_code == 503
