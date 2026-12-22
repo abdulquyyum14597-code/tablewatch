@@ -1,0 +1,39 @@
+@import "tailwindcss";
+
+/* Enamel white, bottle green, and order-ticket yellow. Yellow always means "waiting", nothing else. */
+@theme {
+  --color-enamel: #eaf0ee;
+  --color-tile: #ffffff;
+  --color-ink: #12312b;
+  --color-quiet: #4d6761;
+  --color-line: #c3d2cd;
+  --color-bottle: #0c5e4c;
+  --color-served: #2f9e7c;
+  --color-ticket: #f6bd2b;
+  --color-alarm: #a8321d;
+  --font-display: var(--font-bricolage);
+  --font-sans: var(--font-atkinson);
+}
+
+body {
+  background: var(--color-enamel);
+  color: var(--color-ink);
+}
+button:not(:disabled),
+[role="button"] {
+  cursor: pointer;
+}
+:focus-visible {
+  outline: 3px solid var(--color-bottle);
+  outline-offset: 2px;
+}
+.stage :focus-visible {
+  outline-color: white;
+  box-shadow: 0 0 0 6px var(--color-ink);
+}
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation: none !important;
+    transition: none !important;
+  }
+}
