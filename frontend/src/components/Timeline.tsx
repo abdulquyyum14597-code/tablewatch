@@ -10,7 +10,7 @@ function bars(e: ZoneEvent, kind: string, duration: number): Bar[] {
   }
   const [start, end] = [e.start ?? 0, e.end ?? 0];
   if (kind === "counter") {
-    return [{ from: start, to: end, className: "bg-served/60", label: `#${e.person} at the counter from ${clock(start)}` }];
+    return [{ from: start, to: end, className: "bg-served/60", label: `#${e.person} stopped here from ${clock(start)}` }];
   }
   const served = e.served_at ?? end;
   const wait = { from: start, to: served, className: "bg-ticket", label: `waiting from ${clock(start)}` };
@@ -21,7 +21,7 @@ function bars(e: ZoneEvent, kind: string, duration: number): Bar[] {
 const KEYS = [
   ["table", "bg-ticket", "Guests, no staff visit yet"],
   ["table", "bg-served", "After staff came"],
-  ["counter", "bg-served/60", "Someone at the counter"],
+  ["counter", "bg-served/60", "Someone stopped here"],
   ["door", "bg-bottle", "Came in"],
   ["door", "ring-2 ring-inset ring-bottle", "Went out"],
 ];

@@ -98,6 +98,7 @@ export function App() {
     setError("");
     try {
       const v = await call<Video>("/videos", { method: "POST", body });
+      setSamples((list) => [...list, v]); // so the visitor can come back to it
       await open(v.id);
     } catch (e) {
       setError((e as Error).message);
@@ -127,7 +128,7 @@ export function App() {
   const save = async () => {
     if (!video) return;
     try {
-      const body = { zones: zones.map(({ name, kind, poly }) => ({ name, kind, poly })), staff, roles };
+      const body = { zones: zones.map(({ name, kind, poly }, i) => ({ name: name.trim() || `Area ${i + 1}`, kind, poly })), staff, roles };
       const v = await call<Video>(`/videos/${video.id}/setup`, send("PUT", body));
       setVideo(v);
       setZones(v.zones ?? []);
@@ -147,7 +148,9 @@ export function App() {
           <select
             className="min-w-0 rounded-md border border-quiet bg-tile px-2 py-2 font-bold"
             value={video?.id ?? ""}
-            onChange={(e) => open(e.target.value)}
+            onChange={(e) => {
+              if (!editing || window.confirm("Leave without saving your changes?")) open(e.target.value);
+            }}
           >
             {video && !samples.some((s) => s.id === video.id) && <option value={video.id}>{video.name}</option>}
             {samples.map((s) => (
@@ -216,7 +219,7 @@ export function App() {
                   )}
                   {editing === "areas" && (
                     <div className="space-y-3">
-                      <p>Add an area, then drag it over the place where people sit or stand. Drag its corner to resize it. For a door, cover the doorway down to the doorstep, but not the floor in front of it.</p>
+                      <p>Add an area, then drag it over the place where people sit or stand. Drag its corner to resize it. For a door, cover the doorway down to the doorstep, but not the floor in front of it. Table stays under 8 seconds are ignored.</p>
                       <div className="flex flex-wrap gap-2">
                         {KINDS.map((k) => (
                           <button key={k.kind} className={`${quiet} bg-enamel`} onClick={() => add(k.kind, k.name)}>

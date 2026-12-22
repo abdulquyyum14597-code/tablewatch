@@ -79,6 +79,7 @@ export function Player(p: Props) {
         moveBy(p.selected, (e.clientX - d.x) / box.width, (e.clientY - d.y) / box.height, d.resize, d.from);
       }}
       onPointerUp={() => (drag.current = null)}
+      onPointerCancel={() => (drag.current = null)}
     >
       <video
         ref={player}
@@ -128,6 +129,7 @@ export function Player(p: Props) {
                   }}
                   onPointerDown={(e) => {
                     const resize = (e.target as HTMLElement).dataset.corner === "1";
+                    e.currentTarget.setPointerCapture(e.pointerId); // keeps the drag when the pointer leaves the video
                     drag.current = { x: e.clientX, y: e.clientY, from: r, resize };
                   }}
                   onKeyDown={(e) => {
