@@ -4,6 +4,7 @@ Plain functions with no video or AI. A box is (t, tid, x1, y1, x2, y2) with coor
 Table times ask "is any customer here?" and do not follow one person, so a lost track ID does not break them.
 """
 
+from bisect import bisect_left, bisect_right
 from collections import defaultdict
 
 GAP_S = 6.0  # people hidden for less than this are still there
@@ -11,6 +12,7 @@ MIN_SEATED_S = 8.0  # shorter stays are people who walk past
 MIN_SERVICE_S = 2.0  # staff who pass a table for less than this did not serve it
 MIN_AWAY_S = 2.0  # someone who leaves a doorway for less than this did not come in
 JOIN_S = 3.0  # a track that starts this soon after another one ended nearby can be the same person
+WHOLE_S = 1.5  # how far around a moment to look for a person's full height
 MIN_TRACK_S = 1.0  # shorter tracks are mostly false detections
 
 
@@ -120,23 +122,33 @@ def counter_events(boxes: list[tuple], staff: set[int], poly: list) -> list[dict
     return sorted(out, key=lambda e: e["start"])
 
 
-def door_events(boxes: list[tuple], staff: set[int], poly: list) -> list[dict]:
-    """A track that begins in the doorway and walks out of it is an entry. One that ends in it is an exit.
+def whole_boxes(track: list[tuple]) -> list[tuple]:
+    """Boxes stretched down to the person's usual height near that time, for legs hidden behind a table."""
+    times = [b[0] for b in track]
+    out = []
+    for b in track:
+        near = track[bisect_left(times, b[0] - WHOLE_S) : bisect_right(times, b[0] + WHOLE_S)]
+        tall = sorted(n[5] - n[3] for n in near)[int(len(near) * 0.8)]
+        out.append((*b[:5], max(b[5], b[3] + tall)))
+    return out
 
-    The area should cover only the floor of the doorway, because people also stand and wait near a door.
-    shortcut: people seen through a glass door before they enter are missed. Fix with a line and a side.
+
+def door_events(boxes: list[tuple], staff: set[int], poly: list) -> list[dict]:
+    """The area is everything beyond the doorstep. Coming out of it into the room is an entry, going into it an exit.
+
+    So a person seen through a glass door counts when they step in, and a person who waits near the door does not.
     """
     out = []
     for tid, bs in by_track(boxes).items():
         if tid in staff:
             continue
-        away = intervals([b[0] for b in bs if not inside(*anchor(b), poly)], 1.0, MIN_AWAY_S)
-        if not away:
-            continue
-        if inside(*anchor(bs[0]), poly):
-            out.append({"person": tid, "type": "entry", "t": away[0][0]})
-        if inside(*anchor(bs[-1]), poly):
-            out.append({"person": tid, "type": "exit", "t": away[-1][1]})
+        bs = whole_boxes(bs)
+        beyond = [b[0] for b in bs if inside(*anchor(b), poly)]
+        for start, end in intervals([b[0] for b in bs if not inside(*anchor(b), poly)], 3.0, MIN_AWAY_S):
+            if any(t < start for t in beyond):
+                out.append({"person": tid, "type": "entry", "t": start})
+            if any(t > end for t in beyond):
+                out.append({"person": tid, "type": "exit", "t": end})
     return sorted(out, key=lambda e: e["t"])
 
 

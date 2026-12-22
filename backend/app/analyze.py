@@ -14,7 +14,7 @@ import numpy as np
 from app import events, store
 
 SAMPLE_FPS = 5
-MODEL = os.environ.get("YOLO_MODEL", "yolo26n.pt")
+MODEL = os.environ.get("YOLO_MODEL", "yolo26m.pt")
 IMGSZ = int(os.environ.get("YOLO_IMGSZ", "1280"))
 TRACKER = os.environ.get("YOLO_TRACKER", str(Path(__file__).parent / "tracker.yaml"))
 MAX_WIDTH = 1280

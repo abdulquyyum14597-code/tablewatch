@@ -32,10 +32,13 @@ A pose model finds the face of every person in the close-up. If it is not sure, 
 
 Cost: a hat or hairstyle is sometimes hidden, and the answer gets worse. The video on the page itself is not blurred.
 
-## YOLO26 nano at 1280 pixels, 5 frames a second
+## YOLO26 medium at 1280 pixels, 5 frames a second
 
-On four frames of the coffee clip, the small model at 1280 found about one more person than nano and took three times as long on a laptop.
-People in a cafe move slowly, so 5 frames a second is enough.
+I started with the nano model because it was fast on a laptop. It failed two of the pass marks: it found only half of the people in the crowded MOT17 videos.
+The small model passed one of them and missed the other by a hair. On 24 test frames, medium had about a fifth less counting error than small.
+
+Cost: 1.9 s for each frame on a laptop without a graphics card, against 0.7 s for small. Set `YOLO_MODEL=yolo26n.pt` for quick local work.
+People in a cafe move slowly, so 5 frames a second is enough for waiting times. MOT17 shows that it loses people more often than 30 does.
 
 ## Footage from a research dataset
 

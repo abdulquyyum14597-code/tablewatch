@@ -12,7 +12,7 @@ import modal
 
 BACKEND = Path(__file__).parent
 WARM_UP = (
-    "from ultralytics import YOLO, YOLOE; YOLO('yolo26n.pt'); YOLO('yolo26n-pose.pt'); "
+    "from ultralytics import YOLO, YOLOE; YOLO('yolo26m.pt'); YOLO('yolo26n-pose.pt'); "
     "YOLOE('yoloe-26s-seg.pt').set_classes(['cup'])"
 )
 
