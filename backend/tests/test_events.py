@@ -89,3 +89,21 @@ def test_in_and_out_by_the_same_door_is_one_entry_and_one_exit():
 
 def test_average_includes_the_empty_time():
     assert events.people_count(person(1, 0, 30) + person(2, 0, 30), {1, 2}, 0, 60)["average"] == 1.0
+
+
+def test_a_person_the_tracker_lost_for_a_moment_is_joined():
+    pink, green = clothes(pink=1), clothes(green=1)
+    boxes = person(1, 0, 10) + person(2, 11, 20) + person(3, 20.6, 30)
+    assert events.join_tracks(boxes, {1: pink, 2: pink, 3: pink}) == {1: 1, 2: 1, 3: 1}
+    assert events.join_tracks(boxes, {1: pink, 2: green, 3: green}) == {1: 1, 2: 2, 3: 2}
+
+
+def test_people_far_apart_or_there_together_are_not_joined():
+    pink = clothes(pink=1)
+    boxes = person(1, 0, 10) + person(2, 11, 20, x=0.9) + person(3, 5, 20)
+    assert events.join_tracks(boxes, {1: pink, 2: pink, 3: pink}) == {1: 1, 2: 2, 3: 3}
+
+
+def test_entry_counts_even_if_the_person_later_ends_in_a_doorway():
+    boxes = person(1, 0, 1) + person(1, 1.2, 20, x=0.8) + person(1, 20.2, 21)
+    assert [e["type"] for e in events.door_events(boxes, set(), POLY)] == ["entry", "exit"]

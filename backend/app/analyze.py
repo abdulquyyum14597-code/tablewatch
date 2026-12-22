@@ -11,12 +11,12 @@ import cv2
 import imageio_ffmpeg
 import numpy as np
 
-from app import store
+from app import events, store
 
 SAMPLE_FPS = 5
 MODEL = os.environ.get("YOLO_MODEL", "yolo26n.pt")
 IMGSZ = int(os.environ.get("YOLO_IMGSZ", "1280"))
-TRACKER = os.environ.get("YOLO_TRACKER", "botsort.yaml")
+TRACKER = os.environ.get("YOLO_TRACKER", str(Path(__file__).parent / "tracker.yaml"))
 MAX_WIDTH = 1280
 
 
@@ -101,6 +101,13 @@ def analyze(vid: str) -> dict:
                 store.update_meta(vid, progress=round(i / fps / duration, 2))
         i += 1
     cap.release()
+
+    same = events.join_tracks(rows, {k: np.mean(h, axis=0) for k, h in hists.items()})
+    rows = [(t, same.get(tid, tid), *xy) for t, tid, *xy in rows]
+    for tid, first in same.items():
+        if tid != first:
+            hists[first] += hists.pop(tid)
+            best[first] = max(best[first], best.pop(tid))
 
     con = store.connect(vid)
     with con:

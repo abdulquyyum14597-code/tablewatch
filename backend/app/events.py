@@ -9,7 +9,8 @@ from collections import defaultdict
 GAP_S = 6.0  # people hidden for less than this are still there
 MIN_SEATED_S = 8.0  # shorter stays are people who walk past
 MIN_SERVICE_S = 2.0  # staff who pass a table for less than this did not serve it
-MIN_AWAY_S = 5.0  # someone who leaves the door area for less than this did not come in
+MIN_AWAY_S = 2.0  # someone who leaves a doorway for less than this did not come in
+JOIN_S = 3.0  # a track that starts this soon after another one ended nearby can be the same person
 MIN_TRACK_S = 1.0  # shorter tracks are mostly false detections
 
 
@@ -45,6 +46,38 @@ def by_track(boxes: list[tuple]) -> dict[int, list[tuple]]:
     for b in boxes:
         tracks[b[1]].append(b)
     return {k: v for k, v in tracks.items() if v[-1][0] - v[0][0] >= MIN_TRACK_S}
+
+
+def join_tracks(boxes: list[tuple], clothing: dict[int, list[float]]) -> dict[int, int]:
+    """{track: the earlier track it continues}, for people the tracker lost for a moment.
+
+    Joins two tracks if place, size and clothes fit, best fit first. Each track is continued at most once.
+    """
+    tracks = by_track(boxes)
+    fits = []
+    for a, first in tracks.items():
+        for b, second in tracks.items():
+            wait = second[0][0] - first[-1][0]
+            if not 0 < wait <= JOIN_S or a not in clothing or b not in clothing:
+                continue
+            (ax, ay), (bx, by), tall = anchor(first[-1]), anchor(second[0]), first[-1][5] - first[-1][3]
+            moved = ((ax - bx) ** 2 + (ay - by) ** 2) ** 0.5 / tall  # in body heights
+            size = (second[0][5] - second[0][3]) / tall
+            alike = sum(map(min, clothing[a], clothing[b]))
+            if moved <= 0.25 + 0.25 * wait and 0.6 <= size <= 1.6 and alike >= 0.5:
+                fits.append((moved + (1 - alike), a, b))
+    earlier, used = {}, set()
+    for _, a, b in sorted(fits):
+        if a not in used and b not in earlier:
+            used.add(a)
+            earlier[b] = a
+
+    def root(t):
+        while t in earlier:
+            t = earlier[t]
+        return t
+
+    return {t: root(t) for t in tracks}
 
 
 def steady(boxes: list[tuple]) -> list[tuple]:
@@ -88,25 +121,22 @@ def counter_events(boxes: list[tuple], staff: set[int], poly: list) -> list[dict
 
 
 def door_events(boxes: list[tuple], staff: set[int], poly: list) -> list[dict]:
-    """A track that begins in the door area and leaves it is an entry. The reverse is an exit.
+    """A track that begins in the doorway and walks out of it is an entry. One that ends in it is an exit.
 
+    The area should cover only the floor of the doorway, because people also stand and wait near a door.
     shortcut: people seen through a glass door before they enter are missed. Fix with a line and a side.
     """
     out = []
     for tid, bs in by_track(boxes).items():
         if tid in staff:
             continue
-        flags = [inside(*anchor(b), poly) for b in bs]
-        if flags[0] and not flags[-1]:
-            out.append({"person": tid, "type": "entry", "t": bs[flags.index(False)][0]})
-        elif flags[-1] and not flags[0]:
-            last_out = len(flags) - 1 - flags[::-1].index(False)
-            out.append({"person": tid, "type": "exit", "t": bs[last_out][0]})
-        elif flags[0] and flags[-1]:  # in and out by the same door
-            away = intervals([b[0] for b, f in zip(bs, flags, strict=True) if not f], 2.0, MIN_AWAY_S)
-            if away:
-                out.append({"person": tid, "type": "entry", "t": away[0][0]})
-                out.append({"person": tid, "type": "exit", "t": away[-1][1]})
+        away = intervals([b[0] for b in bs if not inside(*anchor(b), poly)], 1.0, MIN_AWAY_S)
+        if not away:
+            continue
+        if inside(*anchor(bs[0]), poly):
+            out.append({"person": tid, "type": "entry", "t": away[0][0]})
+        if inside(*anchor(bs[-1]), poly):
+            out.append({"person": tid, "type": "exit", "t": away[-1][1]})
     return sorted(out, key=lambda e: e["t"])
 
 
