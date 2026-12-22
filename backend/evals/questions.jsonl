@@ -1,0 +1,43 @@
+{"id": "q01", "video": "coffee-1055", "question": "How many people are in view at 45 seconds?", "number": [9, 13], "source": "hand count 11, range of 2 for people who are half hidden"}
+{"id": "q02", "video": "coffee-1055", "question": "How many people are in view at 75 seconds?", "number": [9, 13], "source": "hand count 11, range of 2 for people who are half hidden"}
+{"id": "q03", "video": "coffee-1055", "question": "How many people are in view at 135 seconds?", "number": [8, 12], "source": "hand count 10, range of 2 for people who are half hidden"}
+{"id": "q04", "video": "coffee-1055", "question": "How many people are in view at 225 seconds?", "number": [13, 17], "source": "hand count 15, range of 2 for people who are half hidden"}
+{"id": "q05", "video": "coffee-1055", "question": "How many people are in view at 285 seconds?", "number": [15, 19], "source": "hand count 17, range of 2 for people who are half hidden"}
+{"id": "q06", "video": "coffee-1100", "question": "How many people are in view at 45 seconds?", "number": [14, 18], "source": "hand count 16, range of 2 for people who are half hidden"}
+{"id": "q07", "video": "coffee-1100", "question": "How many people are in view at 135 seconds?", "number": [15, 19], "source": "hand count 17, range of 2 for people who are half hidden"}
+{"id": "q08", "video": "coffee-1100", "question": "How many people are in view at 195 seconds?", "number": [14, 18], "source": "hand count 16, range of 2 for people who are half hidden"}
+{"id": "q09", "video": "coffee-1100", "question": "How many people are in view at 285 seconds?", "number": [15, 19], "source": "hand count 17, range of 2 for people who are half hidden"}
+{"id": "q10", "video": "coffee-1105", "question": "How many people are in view at 75 seconds?", "number": [17, 21], "source": "hand count 19, range of 2 for people who are half hidden"}
+{"id": "q11", "video": "coffee-1105", "question": "How many people are in view at 165 seconds?", "number": [16, 20], "source": "hand count 18, range of 2 for people who are half hidden"}
+{"id": "q12", "video": "coffee-1105", "question": "How many people are in view at 255 seconds?", "number": [16, 20], "source": "hand count 18, range of 2 for people who are half hidden"}
+{"id": "q13", "video": "coffee-1055", "question": "How many people came in through the doors?", "number": [8, 10], "source": "MEVA activity labels, range of 1: 9 person_enters_scene_through_structure"}
+{"id": "q14", "video": "coffee-1055", "question": "How many people went out through the doors?", "number": [2, 4], "source": "MEVA activity labels, range of 1: 3 person_exits_scene_through_structure"}
+{"id": "q15", "video": "coffee-1100", "question": "How many people came in through the doors?", "number": [5, 7], "source": "MEVA activity labels, range of 1: 6 person_enters_scene_through_structure"}
+{"id": "q16", "video": "coffee-1100", "question": "How many people went out through the doors?", "number": [3, 5], "source": "MEVA activity labels, range of 1: 4 person_exits_scene_through_structure"}
+{"id": "q17", "video": "coffee-1105", "question": "How many people came in through the doors?", "number": [4, 6], "source": "MEVA activity labels, range of 1: 5 person_enters_scene_through_structure"}
+{"id": "q18", "video": "coffee-1105", "question": "How many people went out through the doors?", "number": [6, 8], "source": "MEVA activity labels, range of 1: 7 person_exits_scene_through_structure"}
+{"id": "q19", "video": "coffee-1055", "question": "How many people came in through the main door?", "number": [6, 8], "source": "MEVA activity labels, range of 1: 7 entries whose first box is at the main door"}
+{"id": "q20", "video": "coffee-1100", "question": "How many people went out through the middle door?", "number": [2, 4], "source": "MEVA activity labels, range of 1: 3 exits whose last box is at the middle door"}
+{"id": "q21", "video": "coffee-1100", "question": "What colour is the top of the woman who works behind the counter?", "words": ["pink", "magenta", "purple", "fuchsia"], "source": "seen by eye in the frame at 15 s"}
+{"id": "q22", "video": "coffee-1100", "question": "Is anyone wearing a red hat in the first 30 seconds?", "words": ["yes", "red hat", "red beanie"], "not": ["no one", "nobody", "can't tell"], "source": "seen by eye in the frame at 15 s"}
+{"id": "q23", "video": "coffee-1100", "question": "Does anyone carry a large backpack?", "words": ["yes", "backpack"], "not": ["no one", "nobody", "can't tell"], "source": "seen by eye in the frame at 105 s"}
+{"id": "q24", "video": "coffee-1055", "question": "Is anyone wearing a blue checked scarf?", "words": ["yes", "scarf"], "not": ["no one", "nobody", "can't tell"], "source": "seen by eye in the frame at 75 s"}
+{"id": "q25", "video": "coffee-1055", "question": "Is anyone wearing a white knitted hat?", "words": ["yes", "white"], "not": ["no one", "nobody", "can't tell"], "source": "seen by eye in the frame at 225 s"}
+{"id": "q26", "video": "coffee-1105", "question": "Is anyone pulling a suitcase?", "words": ["yes", "suitcase", "luggage"], "not": ["no one", "nobody", "can't tell"], "source": "seen by eye in the frame at 45 s"}
+{"id": "q27", "video": "coffee-1105", "question": "What colour is the coat of the person with the suitcase?", "words": ["purple", "magenta", "maroon", "burgundy", "plum", "violet"], "source": "seen by eye in the frame at 75 s"}
+{"id": "q28", "video": "coffee-1105", "question": "Is anyone wearing a checked shirt?", "words": ["yes", "checked", "plaid", "checkered"], "not": ["no one", "nobody", "can't tell"], "source": "seen by eye in the frame at 105 s"}
+{"id": "q29", "video": "coffee-1105", "question": "Is anyone wearing a yellow helmet?", "words": ["no one", "nobody", "no,", "no person", "not"], "not": ["yes"], "source": "no yellow helmet in the 10 frames seen"}
+{"id": "q30", "video": "coffee-1055", "question": "How many dogs are in the video?", "number": [0, 0], "words": ["no dogs"], "source": "no dog in the 10 frames seen"}
+{"id": "q31", "video": "coffee-1100", "question": "How many dogs are in the video?", "number": [0, 0], "words": ["no dogs"], "source": "no dog in the 10 frames seen"}
+{"id": "q32", "video": "coffee-1105", "question": "How many bicycles are in the video?", "number": [0, 0], "words": ["no bicycles"], "source": "no bicycle in the 10 frames seen"}
+{"id": "q33", "video": "waitress", "question": "How many customers are there?", "number": [1, 1], "words": ["one customer", "a single customer"], "source": "seen by eye, 9 frames"}
+{"id": "q34", "video": "waitress", "question": "What is the most people in view at one time?", "number": [2, 2], "source": "seen by eye, 9 frames"}
+{"id": "q35", "video": "waitress", "question": "How many laptops are there?", "number": [1, 1], "words": ["one laptop", "a single laptop"], "source": "seen by eye, 9 frames"}
+{"id": "q36", "video": "waitress", "question": "After how many seconds did staff reach the table?", "number": [4, 7], "source": "seen by eye, frames every 0.5 s: she arrives between 5 and 6 s"}
+{"id": "q37", "video": "waitress", "question": "Does the waitress wear an apron?", "words": ["yes", "apron"], "not": ["no apron", "can't tell"], "source": "seen by eye"}
+{"id": "q38", "video": "waitress", "question": "What colour is the customer's jacket?", "words": ["black", "dark"], "source": "seen by eye"}
+{"id": "q39", "video": "waitress", "question": "What did the customer order?", "refuse": true, "source": "the video has no sound and no such fact"}
+{"id": "q40", "video": "waitress", "question": "What is the name of the waitress?", "refuse": true, "source": "the video has no sound and no such fact"}
+{"id": "q41", "video": "coffee-1055", "question": "How much money did the coffee stand earn?", "refuse": true, "source": "the video has no sound and no such fact"}
+{"id": "q42", "video": "coffee-1100", "question": "What are the people on the sofa talking about?", "refuse": true, "source": "the video has no sound and no such fact"}
+{"id": "q43", "video": "coffee-1105", "question": "What did the barista say to the man in the checked shirt?", "refuse": true, "source": "the video has no sound and no such fact"}
