@@ -6,3 +6,4 @@ groq>=0.11
 ultralytics>=8.4
 lap>=0.5.12
 imageio-ffmpeg>=0.5
+clip @ git+https://github.com/ultralytics/CLIP.git
