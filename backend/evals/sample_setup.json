@@ -22,7 +22,7 @@
       "name": "Coffee stand, 10:55",
       "view": "coffee",
       "staff_at": [[45, 0.04, 0.72]],
-      "suggestions": ["How long do people stay at the counter?", "Who has the longest hair?", "How many people came in?", "How many bags can you see?"]
+      "suggestions": ["How long do people stay at the counter?", "Who has the longest hair?", "How many people came in?", "How many cups can you see?"]
     },
     "coffee-1105": {
       "name": "Coffee stand, 11:05",

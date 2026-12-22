@@ -5,7 +5,7 @@ import { call, send, type Answer, type Proof, type Video } from "@/lib/api";
 
 type Turn = { question: string; answer?: Answer; error?: string };
 
-const DEFAULTS = ["How many people are there at the busiest moment?", "How many bags can you see?", "Who has the longest hair?"];
+const DEFAULTS = ["How many people are there at the busiest moment?", "How many cups can you see?", "Who has the longest hair?"];
 const DID: Record<string, string> = {
   count_people: "Counted people",
   zone_stats: "Measured times at the areas",

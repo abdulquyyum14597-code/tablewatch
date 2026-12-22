@@ -21,16 +21,18 @@ Cost: if one group leaves and another sits down within 6 seconds, they count as 
 
 The user clicks one staff member, and the app finds the same person again after the tracker loses them.
 My first version compared all colours. It marked a guest in a black jacket as staff, because black, grey, skin and wood appear in almost every close-up.
-Now only strong colours count. In the coffee clip, tracks of the server score 0.35 or more and everyone else scores 0.26 or less.
+Now only strong colours count, averaged over the whole time someone is in view. An earlier version used the first 8 seconds, when people are often half hidden, and it marked at least nine guests as staff.
+In both tuning clips, clear views of the server now score 0.71 or more and every guest scores 0.32 or less. The limit is 0.5.
 
-Cost: in a plain black uniform, staff are not found again automatically. The user has to click each one.
+Cost: a few short or half-hidden glimpses of the server still count as a guest. In a plain black uniform, staff are not found again automatically, so the user has to click each one.
 
 ## Every face is blurred before a picture leaves the server
 
 Questions such as "who has the longest hair?" need a vision model, so close-ups go to Groq.
-A pose model finds the face of every person in the close-up. If it is not sure, the whole top of that person is blurred.
+A pose model looks for faces in a wider picture around the person, because a neighbour cut off by the edge is hard to recognise.
+Each person in the close-up needs a clear face of their own. Without one, the top 40% of that person is blurred. I looked at 96 close-ups from the crowded clips and saw no uncovered face, but no automatic check proves this for every video.
 
-Cost: a hat or hairstyle is sometimes hidden, and the answer gets worse. The video on the page itself is not blurred.
+Cost: in a crowd, hats, hair and clothes are often hidden, and the answer gets worse. The video on the page itself is not blurred.
 
 ## YOLO26 medium at 1280 pixels, 5 frames a second
 
@@ -39,6 +41,20 @@ The small model passed one of them and missed the other by a hair. On 24 test fr
 
 Cost: 1.9 s for each frame on a laptop without a graphics card, against 0.7 s for small. Set `YOLO_MODEL=yolo26n.pt` for quick local work.
 People in a cafe move slowly, so 5 frames a second is enough for waiting times. MOT17 shows that it loses people more often than 30 does.
+
+## A door visit is where a track starts or ends
+
+The doors in the coffee clips are made of glass, so people are visible before they come in, and the tracker often gives them a new number on the doorstep.
+Someone came in if their track starts at the door and moves into the room, and went out if it ends at the door. The first rule counted each crossing, so a man who paced near a door was counted several times.
+
+Cost: if the tracker loses someone who is standing close to a door, that counts as a visit.
+
+## Common objects come from the main YOLO model
+
+YOLOE can look for any word, but it found one bag where at least three were in view, and called an ornament a cup. The standard model did better on both.
+It handles the 80 kinds of object it was trained on, and YOLOE handles the rest.
+
+Cost: small or half-hidden things are still missed, mostly bags. The app calls each object count an estimate.
 
 ## Footage from a research dataset
 
