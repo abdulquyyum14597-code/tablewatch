@@ -1,0 +1,90 @@
+import time
+
+import pytest
+from fastapi.testclient import TestClient
+
+from app import agent, main, store
+
+
+@pytest.fixture
+def api(monkeypatch):
+    main._hits.clear()
+    monkeypatch.setattr(main, "start_job", lambda vid: None)
+    with TestClient(main.app) as c:
+        yield c
+
+
+def fake_video(monkeypatch, seconds):
+    monkeypatch.setattr(main.analyze, "probe", lambda p: (seconds, 25, 640, 360))
+    monkeypatch.setattr(main.analyze, "to_web_video", lambda a, b, s=None: b.write_bytes(b"x"))
+
+
+def send(api, data=b"abc"):
+    return api.post("/api/videos", files={"file": ("my clip.mp4", data)})
+
+
+def test_upload_is_private_and_limited(api, monkeypatch):
+    fake_video(monkeypatch, 20)
+    r = send(api)
+    assert r.status_code == 201 and len(r.json()["id"]) >= 20
+    assert r.json()["id"] not in [v["id"] for v in api.get("/api/videos").json()]
+    assert not (store.folder(r.json()["id"]) / "raw").exists()
+    send(api), send(api)
+    assert send(api).status_code == 429
+
+
+def test_upload_rejects_long_large_and_broken_files(api, monkeypatch):
+    before = len(list(store.DATA.iterdir()))
+    assert send(api, b"not a video").status_code == 415
+    fake_video(monkeypatch, 90)
+    assert send(api).status_code == 413
+    monkeypatch.setattr(main, "MAX_BYTES", 2)
+    assert send(api).status_code == 413
+    assert len(list(store.DATA.iterdir())) == before  # nothing is left behind
+
+
+@pytest.mark.parametrize("bad", ["..", "..%2f..%2fx", "a%00b", "nope"])
+def test_bad_ids_are_404(api, bad):
+    assert api.get(f"/api/videos/{bad}/file").status_code == 404
+
+
+def test_expired_uploads_are_deleted_and_samples_stay(video):
+    video("old", sample=False, created=time.time() - 25 * 3600)
+    video("new", sample=False, created=time.time())
+    video("sample", sample=True)
+    gone = store.delete_expired()
+    assert "old" in gone and "new" not in gone and "sample" not in gone
+    assert not store.folder("old").exists() and store.folder("sample").exists()
+
+
+def test_samples_are_read_only_and_setup_clears_answers(api, video):
+    body = {"zones": [], "staff": []}
+    assert api.put(f"/api/videos/{video('s1')}/setup", json=body).status_code == 403
+    mine = video("mine", sample=False, created=time.time())
+    store.cache_answer(mine, "q", {"answer": "old"})
+    assert api.put(f"/api/videos/{mine}/setup", json=body).status_code == 200
+    assert store.cached_answer(mine, "q") is None
+
+
+def test_info_has_wait_time(api, video):
+    r = api.get(f"/api/videos/{video()}").json()
+    assert r["zones"][0]["events"][0]["wait_s"] == 25 and r["staff_ids"] == [2]
+
+
+def test_cached_answers_work_without_a_key(api, video, monkeypatch):
+    monkeypatch.delenv("GROQ_API_KEY", raising=False)
+    vid = video("cached")
+    assert api.post(f"/api/videos/{vid}/ask", json={"question": "New one?"}).status_code == 503
+    store.cache_answer(vid, agent._key("Known one?"), {"answer": "Yes"})
+    assert api.post(f"/api/videos/{vid}/ask", json={"question": "Known one?"}).json()["answer"] == "Yes"
+
+
+def test_ai_limit_gives_a_clear_message(api, video, monkeypatch):
+    monkeypatch.setenv("GROQ_API_KEY", "x")
+
+    def limited(*a):
+        raise agent.RateLimited
+
+    monkeypatch.setattr(agent, "ask", limited)
+    r = api.post(f"/api/videos/{video('lim')}/ask", json={"question": "Anything?"})
+    assert r.status_code == 429 and "limit" in r.json()["detail"]
