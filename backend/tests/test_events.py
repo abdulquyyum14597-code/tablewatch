@@ -1,0 +1,72 @@
+import pytest
+
+from app import events
+from tests.conftest import TABLE, person
+
+POLY = TABLE["poly"]
+
+
+def test_wait_is_from_sitting_down_to_first_staff_visit():
+    boxes = person(1, 10, 100) + person(9, 70, 75)
+    [e] = events.table_events(boxes, {9}, POLY)
+    assert (e["start"], e["end"], e["wait_s"], e["most_guests"]) == (10, 100, 60, 1)
+
+
+def test_lost_track_id_does_not_split_a_stay():
+    boxes = person(1, 10, 40) + person(5, 43, 100) + person(9, 70, 75)
+    [e] = events.table_events(boxes, {9}, POLY)
+    assert e["wait_s"] == 60
+
+
+def test_staff_who_walk_past_did_not_serve():
+    [e] = events.table_events(person(1, 0, 60) + person(9, 20, 21), {9}, POLY)
+    assert e["wait_s"] is None
+
+
+def test_customer_who_walks_past_is_not_seated():
+    assert events.table_events(person(1, 0, 5), set(), POLY) == []
+
+
+def test_two_groups_are_two_stays():
+    boxes = person(1, 0, 30) + person(2, 60, 90)
+    assert [e["start"] for e in events.table_events(boxes, set(), POLY)] == [0, 60]
+
+
+def test_staff_already_there_means_no_wait():
+    [e] = events.table_events(person(1, 10, 60) + person(9, 0, 30), {9}, POLY)
+    assert e["wait_s"] == 0
+
+
+def test_staff_visit_before_guests_does_not_count():
+    [e] = events.table_events(person(1, 10, 60) + person(9, 0, 8), {9}, POLY)
+    assert e["wait_s"] is None
+
+
+def test_counter_ignores_staff_and_short_stops():
+    boxes = person(1, 0, 20) + person(2, 0, 2) + person(9, 0, 50)
+    [e] = events.counter_events(boxes, {9}, POLY)
+    assert (e["person"], e["stay_s"]) == (1, 20)
+
+
+@pytest.mark.parametrize("first,then,kind", [(0.25, 0.8, "entry"), (0.8, 0.25, "exit")])
+def test_door_direction(first, then, kind):
+    [e] = events.door_events(person(1, 0, 3, x=first) + person(1, 3.2, 8, x=then), set(), POLY)
+    assert e["type"] == kind
+
+
+def test_door_ignores_people_who_never_leave_the_area():
+    assert events.door_events(person(1, 0, 9), set(), POLY) == []
+
+
+def test_people_count_peak_and_empty():
+    boxes = person(1, 0, 10) + person(2, 5, 15)
+    c = events.people_count(boxes, {1, 2}, 0, 20)
+    assert (c["peak"], c["tracks"]) == (2, 2) and 5 <= c["peak_t"] <= 10
+    assert events.people_count([], set(), 0, 10)["peak"] == 0
+
+
+def test_staff_match_by_clothing_and_manual_choice_wins():
+    h = {1: [1.0, 0.0], 2: [0.9, 0.1], 3: [0.0, 1.0]}
+    assert events.staff_ids(h, [1], {}) == {1, 2}
+    assert events.staff_ids(h, [1], {2: "customer", 3: "staff"}) == {1, 3}
+    assert events.staff_ids(h, [], {}) == set()
