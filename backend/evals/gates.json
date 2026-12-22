@@ -1,0 +1,44 @@
+{
+  "fixed_on": "2026-12-22, before any score was calculated",
+  "tuning_clips": ["coffee-1100", "coffee-1055"],
+  "held_out_clip": "coffee-1105",
+  "gates": {
+    "mot17_5fps_hota": {
+      "min": 34.0,
+      "why": "The SORT17 baseline on the official MOT17 board (public detections, 30 fps test set) has HOTA 34.0. Our detector never saw MOT17 and we use 5 fps.",
+      "source": "https://motchallenge.net/results/MOT17/"
+    },
+    "mot17_5fps_mota": { "min": 43.1, "why": "SORT17 baseline, same board.", "source": "https://motchallenge.net/results/MOT17/" },
+    "mot17_5fps_idf1": { "min": 39.8, "why": "SORT17 baseline, same board.", "source": "https://motchallenge.net/results/MOT17/" },
+    "mot17_count_nmae": {
+      "max": 0.19,
+      "why": "A Faster R-CNN detector counts the Mall dataset with MAE 5.91 on a mean of 31 people, which is 19%. We count people who are at least 25% visible, because Mall labels only people who can be seen.",
+      "source": "https://arxiv.org/abs/1712.06679 (Table 1), mean of 31 from https://arxiv.org/abs/1707.01202"
+    },
+    "cafe_count_nmae": {
+      "max": 0.19,
+      "why": "The same detector baseline, on hand counts of 30 still frames of the three coffee clips.",
+      "source": "https://arxiv.org/abs/1712.06679"
+    },
+    "door_f1_tuning": {
+      "min": 0.7,
+      "why": "Our choice between two references. The best TRECVID 2022 team misses 58% of MEVA activities at 0.1 false alarms a minute. Axis tells installers of its door counters to expect 95%, with a camera set up for the door.",
+      "source": "https://www-nlpir.nist.gov/projects/tvpubs/tv22.slides/tv22.actev.slides.pdf ; https://www.manualslib.com/manual/2357351/Axis-P8815-2.html?page=18"
+    },
+    "door_f1_held_out": { "min": 0.7, "why": "The same gate on the clip that was not used for tuning.", "source": "as above" },
+    "counter_recall_tuning": {
+      "min": 0.8,
+      "why": "Our choice. A purchase lasts 6 to 39 s at one marked counter, so it is easier than a door event. No published reference exists for this measure.",
+      "source": "none"
+    },
+    "counter_recall_held_out": { "min": 0.8, "why": "The same gate on the clip that was not used for tuning.", "source": "none" },
+    "agent_right": {
+      "min": 0.8,
+      "why": "Our choice. People get 91% exact counts in CountVideoBench and the best video models get 27%. The agent must be much nearer to people.",
+      "source": "https://arxiv.org/abs/2610.28356"
+    },
+    "agent_gain_over_stills": { "min": 0.1, "why": "The tools must beat the same model with still frames, or they are not worth their cost.", "source": "none" },
+    "agent_invented_numbers": { "max": 0.0, "why": "The app promises that no answer has a number without evidence.", "source": "CLAUDE.md" }
+  },
+  "no_gate": "Speed is reported without a gate: progress of the sample job was seen before this file was written."
+}
