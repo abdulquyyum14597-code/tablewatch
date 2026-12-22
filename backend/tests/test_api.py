@@ -27,6 +27,7 @@ def send(api, data=MP4):
 
 
 def test_upload_is_private_and_limited(api, monkeypatch):
+    monkeypatch.setattr(main, "MAX_QUEUE", 9)
     fake_video(monkeypatch, 20)
     r = send(api)
     assert r.status_code == 201 and len(r.json()["id"]) >= 20
@@ -99,10 +100,13 @@ def test_large_body_is_refused_before_it_is_read(api):
     assert api.post("/api/videos", content=iter([b"x"])).status_code == 411
 
 
-def test_uploads_wait_their_turn(api, monkeypatch):
+def test_uploads_wait_their_turn(api, video, monkeypatch):
     fake_video(monkeypatch, 20)
-    monkeypatch.setattr(main, "_queue", {"a", "b", "c"})
+    monkeypatch.setattr(main, "MAX_QUEUE", 1)
+    vid = video("busy", sample=False, created=time.time(), status="working")
     assert send(api).status_code == 503
+    store.update_meta(vid, status="ready")
+    assert send(api).status_code == 201
 
 
 def test_job_failure_is_reported_and_leaves_no_raw_file(video):

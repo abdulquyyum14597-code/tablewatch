@@ -1,5 +1,6 @@
 import json
 import os
+import shutil
 import tempfile
 
 os.environ["DATA_DIR"] = tempfile.mkdtemp()  # before the app is imported: tests never touch real data
@@ -9,13 +10,29 @@ import pytest
 from app import store
 
 TABLE = {"name": "Table 1", "kind": "table", "poly": [[0.0, 0.5], [0.5, 0.5], [0.5, 1.0], [0.0, 1.0]]}
-RED, BLUE = [1.0, 0.0], [0.0, 1.0]
+
+
+def clothes(**share):
+    """A clothing histogram: 36 colour bins, then 4 greys."""
+    h = [0.0] * 40
+    for k, v in share.items():
+        h[{"pink": 31, "green": 13, "skin": 0, "black": 36, "grey": 38}[k]] = v
+    return h
+
+
+RED, BLUE = clothes(pink=1), clothes(green=1)
 
 
 def person(tid, start, end, x=0.25, y=0.8, step=0.2):
     """A person who stays in one place. Their feet are at (x, y)."""
     n = round((end - start) / step)
     return [(round(start + i * step, 2), tid, x - 0.05, y - 0.3, x + 0.05, y) for i in range(n + 1)]
+
+
+@pytest.fixture(autouse=True)
+def empty_data():
+    shutil.rmtree(store.DATA, ignore_errors=True)
+    store.DATA.mkdir(parents=True)
 
 
 @pytest.fixture

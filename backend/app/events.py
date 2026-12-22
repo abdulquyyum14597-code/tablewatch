@@ -132,11 +132,22 @@ def people_count(boxes: list[tuple], ids: set[int], start: float, end: float, st
     }
 
 
-def staff_ids(clothing: dict[int, list[float]], picked: list[int], manual: dict[int, str], threshold=0.6) -> set[int]:
+def same_clothes(h: list[float], ref: list[float]) -> bool:
+    """Compares strong colours only, because black, grey, wood and skin are on everyone.
+
+    A plain dark uniform has too little colour for that, so it needs a near-exact match.
+    Measured on the coffee clip: the server's tracks score 0.35 or more, everyone else 0.26 or less.
+    """
+    colour = [i for i in range(36) if i not in (0, 3)]  # 0 and 3 are the weak reds of skin and wood
+    share = sum(ref[i] for i in colour)
+    if share < 0.25:
+        return sum(map(min, h, ref)) >= 0.85
+    return sum(min(h[i], ref[i]) for i in colour) / share >= 0.33
+
+
+def staff_ids(clothing: dict[int, list[float]], picked: list[int], manual: dict[int, str]) -> set[int]:
     """People dressed like the staff the user picked. A manual choice always wins."""
     refs = [clothing[p] for p in picked if clothing.get(p)]
-    out = {tid for tid, h in clothing.items() if h and any(sum(map(min, h, r)) >= threshold for r in refs)} | set(
-        picked
-    )
+    out = {tid for tid, h in clothing.items() if h and any(same_clothes(h, r) for r in refs)} | set(picked)
     out |= {t for t, role in manual.items() if role == "staff"}
     return out - {t for t, role in manual.items() if role == "customer"}

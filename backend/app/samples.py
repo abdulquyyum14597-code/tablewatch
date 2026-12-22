@@ -25,11 +25,8 @@ def apply() -> None:
             continue
         boxes = store.load_boxes(vid)
         staff = sorted({person_at(boxes, *p) for p in item["staff_at"]})
-        roles = {person_at(boxes, *p): "customer" for p in item.get("customers_at", [])}
         zones = item.get("zones") or config["views"][item["view"]]
-        store.update_meta(
-            vid, name=item["name"], zones=zones, staff=staff, roles=roles, suggestions=item["suggestions"]
-        )
+        store.update_meta(vid, name=item["name"], zones=zones, staff=staff, roles={}, suggestions=item["suggestions"])
         store.clear_answers(vid)
         print(vid, "staff", staff)
 

@@ -1,7 +1,7 @@
 import pytest
 
 from app import events
-from tests.conftest import TABLE, person
+from tests.conftest import TABLE, clothes, person
 
 POLY = TABLE["poly"]
 
@@ -66,10 +66,15 @@ def test_people_count_peak_and_empty():
 
 
 def test_staff_match_by_clothing_and_manual_choice_wins():
-    h = {1: [1.0, 0.0], 2: [0.9, 0.1], 3: [0.0, 1.0]}
+    h = {1: clothes(pink=1), 2: clothes(pink=0.5, black=0.5), 3: clothes(green=1)}
     assert events.staff_ids(h, [1], {}) == {1, 2}
     assert events.staff_ids(h, [1], {2: "customer", 3: "staff"}) == {1, 3}
     assert events.staff_ids(h, [], {}) == set()
+
+
+def test_two_people_in_dark_clothes_are_not_both_staff():
+    h = {1: clothes(skin=0.3, black=0.3, grey=0.4), 2: clothes(skin=0.2, black=0.5, grey=0.3)}
+    assert events.staff_ids(h, [1], {}) == {1}
 
 
 def test_staff_who_leave_as_guests_sit_down_did_not_serve():
