@@ -10,7 +10,7 @@ import cv2
 import numpy as np
 
 from app import events, store
-from app.analyze import frame_at
+from app.analyze import MODEL, frame_at
 
 VISION_MODEL = os.environ.get("VISION_MODEL", "qwen/qwen3.8-27b")
 MAX_PEOPLE_ON_SHEET = 12
@@ -141,15 +141,46 @@ def _finder():
     return YOLOE(os.environ.get("YOLOE_MODEL", "yoloe-26s-seg.pt"))
 
 
+@lru_cache(maxsize=1)
+def _common():
+    from ultralytics import YOLO
+
+    return YOLO(MODEL)
+
+
+SAME = {
+    "bag": ("handbag", "backpack", "suitcase"),
+    "purse": ("handbag",),
+    "phone": ("cell phone",),
+    "mug": ("cup",),
+    "sofa": ("couch",),
+    "plant": ("potted plant",),
+}
+
+
+def common_ids(name: str, names: dict[int, str]) -> list[int]:
+    """The classes that the main YOLO model already knows for this noun."""
+    word = name.strip().lower()
+    for w in (word, word.removesuffix("s"), word.removesuffix("es")):
+        if ids := [i for i, n in names.items() if n in SAME.get(w, (w,))]:
+            return ids
+    return []
+
+
 def find_objects(scene: Scene, name: str, start=None, end=None) -> tuple[dict, dict | None]:
+    """Common things come from the main model, which is better at them. YOLOE looks for everything else."""
     a, b = scene.window(start, end)
     best_t, best = a, []
     counts = []
     with _models:
-        model = _finder()
-        model.set_classes([name[:40]])
+        model = _common()
+        ids = common_ids(name, model.names)
+        if not ids:
+            model = _finder()
+            model.set_classes([name[:40]])
         for t in np.linspace(a, max(a, b - 0.5), 5):
-            r = model.predict(frame_at(scene.video, float(t)), conf=0.25, imgsz=1280, verbose=False)[0]
+            img = frame_at(scene.video, float(t))
+            r = model.predict(img, classes=ids or None, conf=0.25, imgsz=1280, agnostic_nms=True, verbose=False)[0]
             found = r.boxes.xyxyn.tolist()
             counts.append(len(found))
             if len(found) > len(best):
@@ -159,6 +190,7 @@ def find_objects(scene: Scene, name: str, start=None, end=None) -> tuple[dict, d
         "most_seen_at_one_time": max(counts),
         "time": clock(best_t),
         "moments_checked": len(counts),
+        "note": "This is an estimate. Small or partly hidden things can be missed.",
     }
     boxes = [{"id": None, "label": name, "box": [round(v, 4) for v in bx]} for bx in best]
     return result, {"t": best_t, "boxes": boxes} if best else None
@@ -171,16 +203,17 @@ def _pose():
     return YOLO("yolo26n-pose.pt")
 
 
-def blur_faces(crop: np.ndarray, people: list[tuple] = ()) -> np.ndarray:
-    """Blurs the face of everyone in the crop. `people` are the known boxes in crop pixels.
+def blur_faces(img: np.ndarray, people: list[tuple] = ()) -> np.ndarray:
+    """Blurs the face of everyone in the picture. `people` are the known boxes in pixels.
 
-    A person with no clear face gets the whole top of their box blurred, so a doubt costs detail and not privacy.
+    Each known person needs a clear face of their own. Without one, the whole top of their box is blurred, so a doubt
+    costs detail and not privacy.
     """
-    h, w = crop.shape[:2]
+    h, w = img.shape[:2]
     mask = np.zeros((h, w), np.uint8)
     with _models:
-        res = _pose().predict(crop, conf=0.1, imgsz=640, verbose=False)[0]
-    faces, unsure = [], []
+        res = _pose().predict(img, conf=0.1, imgsz=640, verbose=False)[0]
+    clear, unsure = [], []
     found = res.boxes.xyxy.tolist() if res.keypoints is not None else []
     for i, (x1, y1, x2, y2) in enumerate(found):
         pts = np.array(res.keypoints.data[i][:5].tolist())  # nose, eyes, ears
@@ -190,36 +223,50 @@ def blur_faces(crop: np.ndarray, people: list[tuple] = ()) -> np.ndarray:
             continue
         cx, cy = seen.mean(0)
         r = max(float(np.ptp(seen[:, 0])) * 0.8, (x2 - x1) * 0.16, (y2 - y1) * 0.055)
-        faces.append((cx, cy))
         cv2.ellipse(mask, (int(cx), int(cy)), (int(r), int(r * 1.35)), 0, 0, 360, 255, -1)
-    for x1, y1, x2, y2 in [*unsure, *(people or [(0, 0, w, h)])]:
-        top = y1 + 0.28 * (y2 - y1)
-        if not any(x1 <= cx <= x2 and y1 <= cy <= top for cx, cy in faces):
-            cv2.rectangle(mask, (int(x1), int(y1)), (int(x2), int(top)), 255, -1)
-    k = max(min(h, w) // 8, 15)
-    small = cv2.resize(crop, (max(1, w // k), max(1, h // k)), interpolation=cv2.INTER_AREA)
-    out = crop.copy()
+        if all(abs(cx - fx) > r or abs(cy - fy) > r for (fx, fy), _ in clear):  # the model can find one face twice
+            clear.append(((cx, cy), (x1, y1, x2, y2)))
+    for person in people:
+        own = max(clear, key=lambda c: overlap(c[1], person), default=None)
+        if own and overlap(own[1], person) >= 0.5:
+            clear.remove(own)
+        else:
+            unsure.append(person)
+    for x1, y1, x2, y2 in unsure:
+        top = y1 + 0.4 * (y2 - y1)
+        cv2.rectangle(mask, (int(x1), int(y1)), (int(x2), int(top)), 255, -1)
+    k = max(min(h, w) // 16, 15)
+    small = cv2.resize(img, (max(1, w // k), max(1, h // k)), interpolation=cv2.INTER_AREA)
+    out = img.copy()
     out[mask > 0] = cv2.resize(small, (w, h), interpolation=cv2.INTER_LINEAR)[mask > 0]
     return out
 
 
+def overlap(a: tuple, b: tuple) -> float:
+    """Shared area divided by joint area, from 0 to 1."""
+    w, h = min(a[2], b[2]) - max(a[0], b[0]), min(a[3], b[3]) - max(a[1], b[1])
+    both = max(w, 0) * max(h, 0)
+    return both / ((a[2] - a[0]) * (a[3] - a[1]) + (b[2] - b[0]) * (b[3] - b[1]) - both)
+
+
 def close_up(scene: Scene, box: tuple) -> np.ndarray:
-    """One person cut out of the video, with every face in the picture blurred."""
-    t, tid, *_ = box
+    """One person cut out of the video, with every face in the picture blurred.
+
+    Faces are looked for in a wider picture first. A neighbour cut off by the edge is hard to recognise.
+    """
+    t = box[0]
     img = frame_at(scene.video, t)
     h, w = img.shape[:2]
-
-    def px(b):
-        return max(0, int(b[2] * w)), max(0, int(b[3] * h)), min(w, int(b[4] * w)), min(h, int(b[5] * h))
-
-    x1, y1, x2, y2 = px(box)
+    x1, y1, x2, y2 = max(0, int(box[2] * w)), max(0, int(box[3] * h)), min(w, int(box[4] * w)), min(h, int(box[5] * h))
+    mx, my = x2 - x1, (y2 - y1) // 2
+    left, top, right, bottom = max(0, x1 - mx), max(0, y1 - my), min(w, x2 + mx), min(h, y2 + my)
     people = []
     for b in scene.boxes:
-        if b[0] == t:
-            a1, b1, a2, b2 = px(b)
-            if a1 < x2 and a2 > x1 and b1 < y2 and b2 > y1:
-                people.append((a1 - x1, b1 - y1, a2 - x1, b2 - y1))
-    return blur_faces(img[y1:y2, x1:x2], people)
+        a1, b1, a2, b2 = b[2] * w, b[3] * h, b[4] * w, b[5] * h
+        if b[0] == t and a1 < x2 and a2 > x1 and b1 < y2 and b2 > y1:
+            people.append((a1 - left, b1 - top, a2 - left, b2 - top))
+    wide = blur_faces(img[top:bottom, left:right], people)
+    return wide[y1 - top : y2 - top, x1 - left : x2 - left]
 
 
 def contact_sheet(scene: Scene, boxes: list[tuple]) -> np.ndarray:

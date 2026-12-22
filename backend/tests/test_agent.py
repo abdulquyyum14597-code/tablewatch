@@ -132,4 +132,24 @@ def test_every_face_in_a_close_up_is_blurred(monkeypatch):
     monkeypatch.setattr(tools, "_pose", lambda: nobody)
     crop = np.random.default_rng(0).integers(0, 255, (300, 200, 3), np.uint8)
     out = tools.blur_faces(crop, [(0, 0, 100, 300), (100, 0, 200, 300)])
-    assert out[:80].std() < 40 and (out[100:] == crop[100:]).all()
+    assert out[:110].std() < 40 and (out[130:] == crop[130:]).all()
+
+
+def test_one_face_found_twice_does_not_clear_a_second_person(monkeypatch):
+    """Both finds are the left person's face, so the right person's head must be blurred as a whole."""
+    face = [[50 + d, 30, 0.9] for d in (0, -8, 8, -14, 14)]
+    twice = NS(
+        keypoints=NS(data=np.array([face, face])), boxes=NS(xyxy=np.array([[0, 0, 100, 300], [60, 0, 200, 300]]))
+    )
+    monkeypatch.setattr(tools, "_pose", lambda: NS(predict=lambda *a, **k: [twice]))
+    img = np.random.default_rng(0).integers(0, 255, (300, 200, 3), np.uint8)
+    out = tools.blur_faces(img, [(0, 0, 100, 300), (90, 0, 200, 300)])
+    assert (out[:110, 95:] != img[:110, 95:]).mean() > 0.9
+    assert (out[130:] == img[130:]).all()
+
+
+def test_common_things_use_the_main_model():
+    names = {24: "backpack", 26: "handbag", 28: "suitcase", 41: "cup"}
+    assert tools.common_ids("Bags", names) == [24, 26, 28]
+    assert tools.common_ids("cup", names) == [41]
+    assert tools.common_ids("menu", names) == []
