@@ -216,7 +216,7 @@ export function App() {
                   )}
                   {editing === "areas" && (
                     <div className="space-y-3">
-                      <p>Add an area, then drag it over the place where people sit or stand. Drag its corner to resize it.</p>
+                      <p>Add an area, then drag it over the place where people sit or stand. Drag its corner to resize it. For a door, cover the doorway down to the doorstep, but not the floor in front of it.</p>
                       <div className="flex flex-wrap gap-2">
                         {KINDS.map((k) => (
                           <button key={k.kind} className={`${quiet} bg-enamel`} onClick={() => add(k.kind, k.name)}>

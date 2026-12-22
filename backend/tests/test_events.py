@@ -54,6 +54,18 @@ def test_door_direction(first, then, kind):
     assert e["type"] == kind
 
 
+def test_pacing_in_front_of_a_door_is_not_a_visit():
+    boxes = person(1, 0, 5, x=0.8) + person(1, 5.2, 8, x=0.25) + person(1, 8.2, 14, x=0.8) + person(2, 0, 20, x=0.9)
+    assert events.door_events(boxes, set(), POLY) == []
+
+
+@pytest.mark.parametrize("start,expected", [(5, ["entry"]), (0, [])])
+def test_new_track_just_inside_the_doorstep_is_an_entry_unless_the_video_starts_there(start, expected):
+    door = [[0.2, 0.2], [0.6, 0.2], [0.6, 0.78], [0.2, 0.78]]  # people stand with their feet at 0.8
+    boxes = person(1, start, 9) + person(1, 9.2, 15, x=0.8) + person(2, 0, 30, x=0.9)
+    assert [e["type"] for e in events.door_events(boxes, set(), door)] == expected
+
+
 def test_door_ignores_people_who_never_leave_the_area():
     assert events.door_events(person(1, 0, 9), set(), POLY) == []
 

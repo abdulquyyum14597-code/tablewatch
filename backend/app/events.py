@@ -11,6 +11,7 @@ GAP_S = 6.0  # people hidden for less than this are still there
 MIN_SEATED_S = 8.0  # shorter stays are people who walk past
 MIN_SERVICE_S = 2.0  # staff who pass a table for less than this did not serve it
 MIN_AWAY_S = 2.0  # someone who leaves a doorway for less than this did not come in
+DOORSTEP = 0.15  # of a person's height; 0.1, 0.15 and 0.2 score 0.74, 0.81 and 0.74 on the tuning clips
 JOIN_S = 3.0  # a track that starts this soon after another one ended nearby can be the same person
 WHOLE_S = 1.5  # how far around a moment to look for a person's full height
 MIN_TRACK_S = 1.0  # shorter tracks are mostly false detections
@@ -134,22 +135,35 @@ def whole_boxes(track: list[tuple]) -> list[tuple]:
 
 
 def door_events(boxes: list[tuple], staff: set[int], poly: list) -> list[dict]:
-    """The area is everything beyond the doorstep. Coming out of it into the room is an entry, going into it an exit.
+    """The area is everything beyond the doorstep. A track that starts there and moves into the room is an entry.
+    A track that ends there after being in the room is an exit.
 
-    So a person seen through a glass door counts when they step in, and a person who waits near the door does not.
+    Only the start and end count, so a person who paces in front of the door does not. The tracker often gives people
+    a new number as they step through a glass door, so a start just inside the doorstep counts too.
     """
+    if not boxes:
+        return []
+    first, last = min(b[0] for b in boxes), max(b[0] for b in boxes)
     out = []
     for tid, bs in by_track(boxes).items():
         if tid in staff:
             continue
         bs = whole_boxes(bs)
-        beyond = [b[0] for b in bs if inside(*anchor(b), poly)]
-        for start, end in intervals([b[0] for b in bs if not inside(*anchor(b), poly)], 3.0, MIN_AWAY_S):
-            if any(t < start for t in beyond):
-                out.append({"person": tid, "type": "entry", "t": start})
-            if any(t > end for t in beyond):
-                out.append({"person": tid, "type": "exit", "t": end})
+        stays = intervals([b[0] for b in bs if not inside(*anchor(b), poly)], 3.0, MIN_AWAY_S)
+        if not stays:
+            continue
+        # someone near the door when the video starts or stops did not just come in or go out
+        if at_door(bs[0], poly, near=bs[0][0] > first + 1):
+            out.append({"person": tid, "type": "entry", "t": stays[0][0]})
+        if at_door(bs[-1], poly, near=bs[-1][0] < last - 1):
+            out.append({"person": tid, "type": "exit", "t": stays[-1][1]})
     return sorted(out, key=lambda e: e["t"])
+
+
+def at_door(box: tuple, poly: list, near: bool) -> bool:
+    """Feet beyond the doorstep or, with `near`, less than a small step in front of it."""
+    x, y = anchor(box)
+    return inside(x, y, poly) or (near and inside(x, y - DOORSTEP * (box[5] - box[3]), poly))
 
 
 def zone_events(boxes: list[tuple], staff: set[int], zone: dict) -> list[dict]:
