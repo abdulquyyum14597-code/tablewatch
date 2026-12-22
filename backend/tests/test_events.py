@@ -70,3 +70,17 @@ def test_staff_match_by_clothing_and_manual_choice_wins():
     assert events.staff_ids(h, [1], {}) == {1, 2}
     assert events.staff_ids(h, [1], {2: "customer", 3: "staff"}) == {1, 3}
     assert events.staff_ids(h, [], {}) == set()
+
+
+def test_staff_who_leave_as_guests_sit_down_did_not_serve():
+    [e] = events.table_events(person(1, 10, 60) + person(9, 0, 10.2), {9}, POLY)
+    assert e["wait_s"] is None
+
+
+def test_in_and_out_by_the_same_door_is_one_entry_and_one_exit():
+    boxes = person(1, 0, 3) + person(1, 3.2, 30, x=0.8) + person(1, 30.2, 33)
+    assert [e["type"] for e in events.door_events(boxes, set(), POLY)] == ["entry", "exit"]
+
+
+def test_average_includes_the_empty_time():
+    assert events.people_count(person(1, 0, 30) + person(2, 0, 30), {1, 2}, 0, 60)["average"] == 1.0

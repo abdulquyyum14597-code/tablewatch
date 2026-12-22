@@ -9,6 +9,7 @@ from collections import defaultdict
 GAP_S = 6.0  # people hidden for less than this are still there
 MIN_SEATED_S = 8.0  # shorter stays are people who walk past
 MIN_SERVICE_S = 2.0  # staff who pass a table for less than this did not serve it
+MIN_AWAY_S = 5.0  # someone who leaves the door area for less than this did not come in
 MIN_TRACK_S = 1.0  # shorter tracks are mostly false detections
 
 
@@ -46,13 +47,19 @@ def by_track(boxes: list[tuple]) -> dict[int, list[tuple]]:
     return {k: v for k, v in tracks.items() if v[-1][0] - v[0][0] >= MIN_TRACK_S}
 
 
+def steady(boxes: list[tuple]) -> list[tuple]:
+    """Without the very short tracks."""
+    keep = by_track(boxes)
+    return [b for b in boxes if b[1] in keep]
+
+
 def table_events(boxes: list[tuple], staff: set[int], poly: list) -> list[dict]:
     here = [b for b in boxes if inside(*anchor(b), poly)]
     guests = [b for b in here if b[1] not in staff]
     visits = intervals([b[0] for b in here if b[1] in staff], 2.0, MIN_SERVICE_S)
     out = []
     for start, end in intervals([b[0] for b in guests], GAP_S, MIN_SEATED_S):
-        served = next((max(a, start) for a, b in visits if b >= start and a <= end), None)
+        served = next((max(a, start) for a, b in visits if min(b, end) - max(a, start) >= MIN_SERVICE_S), None)
         per_t = defaultdict(int)
         for b in guests:
             if start <= b[0] <= end:
@@ -81,7 +88,10 @@ def counter_events(boxes: list[tuple], staff: set[int], poly: list) -> list[dict
 
 
 def door_events(boxes: list[tuple], staff: set[int], poly: list) -> list[dict]:
-    """A track that begins in the door area and leaves it is an entry. The reverse is an exit."""
+    """A track that begins in the door area and leaves it is an entry. The reverse is an exit.
+
+    shortcut: people seen through a glass door before they enter are missed. Fix with a line and a side.
+    """
     out = []
     for tid, bs in by_track(boxes).items():
         if tid in staff:
@@ -92,6 +102,11 @@ def door_events(boxes: list[tuple], staff: set[int], poly: list) -> list[dict]:
         elif flags[-1] and not flags[0]:
             last_out = len(flags) - 1 - flags[::-1].index(False)
             out.append({"person": tid, "type": "exit", "t": bs[last_out][0]})
+        elif flags[0] and flags[-1]:  # in and out by the same door
+            away = intervals([b[0] for b, f in zip(bs, flags, strict=True) if not f], 2.0, MIN_AWAY_S)
+            if away:
+                out.append({"person": tid, "type": "entry", "t": away[0][0]})
+                out.append({"person": tid, "type": "exit", "t": away[-1][1]})
     return sorted(out, key=lambda e: e["t"])
 
 
@@ -100,10 +115,10 @@ def zone_events(boxes: list[tuple], staff: set[int], zone: dict) -> list[dict]:
     return rule(boxes, staff, zone["poly"])
 
 
-def people_count(boxes: list[tuple], ids: set[int], start: float, end: float) -> dict:
+def people_count(boxes: list[tuple], ids: set[int], start: float, end: float, step: float = 0.2) -> dict:
     """Peak is reliable. The number of different people is an upper estimate: a lost track counts twice."""
     per_t, seen = defaultdict(int), set()
-    times = {b[0] for b in boxes if start <= b[0] <= end}
+    looks = max(round((end - start) / step), len({b[0] for b in boxes if start <= b[0] <= end}), 1)
     for b in boxes:
         if b[1] in ids and start <= b[0] <= end:
             per_t[b[0]] += 1
@@ -112,7 +127,7 @@ def people_count(boxes: list[tuple], ids: set[int], start: float, end: float) ->
     return {
         "peak": per_t.get(peak_t, 0),
         "peak_t": peak_t,
-        "average": round(sum(per_t.values()) / len(times), 1) if times else 0,
+        "average": round(sum(per_t.values()) / looks, 1),
         "tracks": len(seen),
     }
 

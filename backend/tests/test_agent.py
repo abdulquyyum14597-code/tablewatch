@@ -1,9 +1,12 @@
 import json
 from types import SimpleNamespace as NS
 
+import numpy as np
 import pytest
 
-from app import agent
+from app import agent, numbers, tools
+from app.tools import Scene, show_moment
+from tests.conftest import person
 
 
 class FakeClient:
@@ -27,7 +30,7 @@ def test_answer_with_tool_numbers_is_kept(video):
     c = FakeClient({"tool": "zone_stats"}, "Table 1 waited 25 seconds, from 0:05.")
     r = agent.ask(video(), "How long did table 1 wait?", c)
     assert r["answer"] == "Table 1 waited 25 seconds, from 0:05."
-    assert r["proof"]["t"] == 30 and r["proof"]["boxes"]
+    assert r["proof"]["t"] == 5 and r["proof"]["boxes"]
 
 
 def test_invented_number_is_retried_then_refused(video):
@@ -65,16 +68,68 @@ def test_second_ask_uses_the_cache(video):
 
 
 @pytest.mark.parametrize(
-    "answer,evidence,bad",
+    "answer,result,ok",
     [
-        ("It took 1:34.", '{"t": "1:34"}', set()),
-        ("About 3 people.", '{"average": 2.8}', set()),
-        ("Three people.", '{"n": 3}', set()),
-        ("Four people.", '{"n": 3}', {4}),
-        ("No one came.", "{}", set()),
-        ("1,200 cups", '{"n": 1200}', set()),
-        ("Table 7", "question about table 7", set()),
+        ("It took 1:34.", {"t": "1:34"}, True),
+        ("About 3 people.", {"average": 2.8}, True),
+        ("Three people.", {"n": 3}, True),
+        ("Four people.", {"n": 3}, False),
+        ("No one came.", {}, True),
+        ("Only one person came.", {"n": 3}, False),
+        ("1,200 cups", {"n": 1200}, True),
+        ("They waited twenty-five minutes.", {"wait": "25 seconds"}, False),
+        ("They waited twenty-five seconds.", {"wait": "25 seconds"}, True),
+        ("1 minute and 34 seconds", {"wait": "1 min 34 s"}, True),
+        ("5 guests", {"t": "0:05"}, False),
+        ("5 guests", {"person": 5}, False),
+        ("#5 stayed longest", {"person": 5}, True),
+        ("A dozen people", {"n": 3}, False),
+        ("Fifteen people", {"n": 3}, False),
+        ("45 cups", {"object": "45 cups", "n": 3}, False),
+        ("4 people wear hats", {"reason": "4 people wear hats", "matches": 2}, False),
     ],
 )
-def test_number_check(answer, evidence, bad):
-    assert agent.unsupported_numbers(answer, evidence) == bad
+def test_number_check(answer, result, ok):
+    assert (not numbers.unsupported(answer, numbers.evidence(result))) == ok
+
+
+def test_area_names_are_not_numbers():
+    assert not numbers.unsupported("Table 7 is empty.", set(), ["Table 7"])
+    assert numbers.unsupported("Table 7 had 7 guests.", set(), ["Table 7"])
+
+
+def test_number_in_the_question_is_not_evidence(video):
+    c = FakeClient({"tool": "zone_stats"}, "Yes, 45 minutes.", "Yes, 45 minutes.")
+    assert agent.ask(video(), "Did they wait 45 minutes?", c)["answer"] == agent.CANNOT_TELL
+
+
+def test_refusal_with_a_reason_has_no_proof_and_is_not_cached(video):
+    vid = video()
+    c = FakeClient({"tool": "zone_stats"}, "I can’t tell from this video. No door is marked.")
+    r = agent.ask(vid, "Who left?", c)
+    assert r["answer"].endswith("No door is marked.") and r["proof"] is None
+    assert agent.cached(vid, "Who left?") is None
+
+
+def test_failed_tool_is_not_support_for_an_answer(video):
+    c = FakeClient({"tool": "zone_stats", "args": {"zone": 5}}, "It is very busy.", "It is very busy.")
+    assert agent.ask(video(), "Busy?", c)["answer"] == agent.CANNOT_TELL
+
+
+def test_proof_follows_the_time_in_the_answer(video):
+    c = FakeClient({"tool": "zone_stats"}, "The guest sat down at 0:05.")
+    assert agent.ask(video(), "When did they sit?", c)["proof"]["t"] == 5
+
+
+def test_empty_picture_has_no_people(video):
+    s = Scene(video(boxes=person(1, 0, 10)))
+    assert show_moment(s, 30)[0]["people_in_view"] == 0
+
+
+def test_every_face_in_a_close_up_is_blurred(monkeypatch):
+    """Two people, no face found: the top of both must change and the lower part must not."""
+    nobody = NS(predict=lambda *a, **k: [NS(keypoints=None, boxes=None)])
+    monkeypatch.setattr(tools, "_pose", lambda: nobody)
+    crop = np.random.default_rng(0).integers(0, 255, (300, 200, 3), np.uint8)
+    out = tools.blur_faces(crop, [(0, 0, 100, 300), (100, 0, 200, 300)])
+    assert out[:80].std() < 40 and (out[100:] == crop[100:]).all()
