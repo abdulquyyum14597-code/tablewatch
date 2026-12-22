@@ -12,6 +12,9 @@ export type ZoneEvent = {
   person?: number;
 };
 export type Zone = { name: string; kind: Kind; poly: Point[]; events?: ZoneEvent[] };
+/** Corrections by the user. They win over the clothing match. */
+export type Roles = Record<number, "staff" | "customer">;
+
 export type Video = {
   id: string;
   name: string;
@@ -25,6 +28,7 @@ export type Video = {
   error?: string;
   zones?: Zone[];
   staff?: number[];
+  roles?: Roles;
   staff_ids?: number[];
   suggestions?: string[];
 };

@@ -19,6 +19,14 @@ export function Chat({ video, onProof }: { video: Video; onProof: (p: Proof) => 
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const end = useRef<HTMLDivElement>(null);
+  const here = useRef(true);
+
+  useEffect(() => {
+    here.current = true;
+    return () => {
+      here.current = false;
+    };
+  }, []);
 
   useEffect(() => {
     if (turns.length) end.current?.scrollIntoView({ block: "nearest" });
@@ -33,7 +41,7 @@ export function Chat({ video, onProof }: { video: Video; onProof: (p: Proof) => 
     try {
       const answer = await call<Answer>(`/videos/${video.id}/ask`, send("POST", { question }));
       finish({ answer });
-      if (answer.proof) onProof(answer.proof);
+      if (answer.proof && here.current) onProof(answer.proof);
     } catch (e) {
       finish({ error: (e as Error).message });
     }

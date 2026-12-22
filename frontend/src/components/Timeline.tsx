@@ -26,6 +26,9 @@ export function Timeline({ video, time, onSeek }: { video: Video; time: number; 
   const hasTable = zones.some((z) => z.kind === "table");
   return (
     <section aria-label="Timeline" className="mt-4">
+      {!video.staff_ids?.length && (
+        <p className="mb-2 text-sm text-alarm">No staff are marked, so staff are counted as guests and waiting times are not reliable.</p>
+      )}
       <div className="grid grid-cols-[6.5rem_1fr] gap-x-3 gap-y-1.5 sm:grid-cols-[9rem_1fr]">
         {zones.map((z) => (
           <div key={z.name} className="contents">

@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Chat } from "@/components/Chat";
 import { Player } from "@/components/Player";
 import { Timeline } from "@/components/Timeline";
-import { call, send, type Boxes, type Kind, type Proof, type Video, type Zone } from "@/lib/api";
+import { call, send, type Boxes, type Kind, type Proof, type Roles, type Video, type Zone } from "@/lib/api";
 
 const KINDS: { kind: Kind; name: string }[] = [
   { kind: "table", name: "Table" },
@@ -25,33 +25,43 @@ export function App() {
   const [zones, setZones] = useState<Zone[]>([]);
   const [selected, setSelected] = useState(0);
   const [staff, setStaff] = useState<number[]>([]);
+  const [roles, setRoles] = useState<Roles>({});
   const player = useRef<HTMLVideoElement>(null);
 
+  const latest = useRef("");
+
   const open = useCallback(async (id: string) => {
+    latest.current = id;
     try {
       const v = await call<Video>(`/videos/${id}`);
       const b = v.status === "ready" ? await call<Boxes>(`/videos/${id}/boxes`) : {};
+      if (latest.current !== id) return true; // another video was opened meanwhile
       setBoxes(b);
       setVideo(v);
       setZones(v.zones ?? []);
       setStaff(v.staff ?? []);
+      setRoles(v.roles ?? {});
       setProof(null);
       setEditing(null);
       setError("");
       window.history.replaceState(null, "", `?v=${id}`);
+      return true;
     } catch (e) {
-      setError((e as Error).message);
+      if (latest.current === id) setError((e as Error).message);
+      return false;
     }
   }, []);
 
   useEffect(() => {
     const wanted = new URLSearchParams(window.location.search).get("v");
     call<Video[]>("/videos")
-      .then((list) => {
+      .then(async (list) => {
         setSamples(list);
-        const first = wanted ?? list[0]?.id;
-        if (first) open(first);
-        else setError("There are no sample videos yet. Upload one to start.");
+        if (wanted && (await open(wanted))) return;
+        if (list[0]) {
+          await open(list[0].id);
+          if (wanted) setError("That video was not found. Uploads are deleted after 24 hours. Here is a sample.");
+        } else setError("There are no sample videos yet. Upload one to start.");
       })
       .catch((e: Error) => setError(e.message));
   }, [open]);
@@ -96,7 +106,8 @@ export function App() {
   };
 
   const add = (kind: Kind, name: string) => {
-    const n = zones.filter((z) => z.kind === kind).length + 1;
+    let n = 1;
+    while (zones.some((z) => z.name === `${name} ${n}`)) n++;
     const poly: Zone["poly"] = [
       [0.35, 0.45],
       [0.65, 0.45],
@@ -107,10 +118,16 @@ export function App() {
     setZones([...zones, { name: `${name} ${n}`, kind, poly }]);
   };
 
+  const setRole = (id: number, isStaff: boolean) => {
+    const others = Object.fromEntries(Object.entries(roles).filter(([k]) => +k !== id));
+    setRoles(isStaff ? others : { ...others, [id]: "customer" });
+    setStaff(isStaff ? [...staff, id] : staff.filter((s) => s !== id));
+  };
+
   const save = async () => {
     if (!video) return;
     try {
-      const body = { zones: zones.map(({ name, kind, poly }) => ({ name, kind, poly })), staff };
+      const body = { zones: zones.map(({ name, kind, poly }) => ({ name, kind, poly })), staff, roles };
       const v = await call<Video>(`/videos/${video.id}/setup`, send("PUT", body));
       setVideo(v);
       setZones(v.zones ?? []);
@@ -175,11 +192,11 @@ export function App() {
             <>
               <Player
                 key={video.id}
-                {...{ video, boxes, proof, time, player, editing, zones, selected, staff }}
+                {...{ video, boxes, proof, time, player, editing, zones, selected, staff, roles }}
                 onTime={setTime}
                 onPlay={clearProof}
                 onZones={setZones}
-                onStaff={setStaff}
+                onRole={setRole}
               />
               {!editing && <Timeline video={video} time={time} onSeek={(t) => (setProof(null), seek(t))} />}
               {!video.sample && (
@@ -230,7 +247,7 @@ export function App() {
                   )}
                   {editing === "staff" && (
                     <div className="space-y-3">
-                      <p>Click one to three staff members in the picture. Others in the same clothes are found for you.</p>
+                      <p>Click one to three staff members in the picture. After you save, others in similar clothes are marked too. If that marks a customer, click them again to correct it.</p>
                       <label className="flex items-center gap-3 text-sm">
                         Moment
                         <input
@@ -252,7 +269,7 @@ export function App() {
                       </button>
                       <button
                         className={`${quiet} bg-enamel`}
-                        onClick={() => (setZones(video.zones ?? []), setStaff(video.staff ?? []), setEditing(null))}
+                        onClick={() => (setZones(video.zones ?? []), setStaff(video.staff ?? []), setRoles(video.roles ?? {}), setEditing(null))}
                       >
                         Cancel
                       </button>

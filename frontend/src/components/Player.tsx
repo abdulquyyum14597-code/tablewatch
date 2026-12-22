@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, type RefObject } from "react";
-import { API, type Boxes, type Point, type Proof, type Video, type Zone } from "@/lib/api";
+import { API, type Boxes, type Point, type Proof, type Roles, type Video, type Zone } from "@/lib/api";
 
 const rect = (z: Zone) => {
   const xs = z.poly.map((p) => p[0]);
@@ -29,7 +29,8 @@ type Props = {
   selected: number;
   onZones: (z: Zone[]) => void;
   staff: number[];
-  onStaff: (ids: number[]) => void;
+  roles: Roles;
+  onRole: (id: number, isStaff: boolean) => void;
 };
 
 /** The video with outlines on top. In setup it also moves areas and marks staff. */
@@ -51,7 +52,7 @@ export function Player(p: Props) {
 
   const near = times.reduce((best, k) => (Math.abs(+k - p.time) < Math.abs(+best - p.time) ? k : best), times[0]);
   const people = near !== undefined && Math.abs(+near - p.time) < 0.5 ? p.boxes[near] : [];
-  const staffNow = new Set([...(p.video.staff_ids ?? []), ...p.staff]);
+  const staffNow = new Set([...(p.video.staff_ids ?? []), ...p.staff].filter((id) => p.roles[id] !== "customer"));
   const shown = p.proof
     ? p.proof.boxes.map((b) => ({ id: b.id, label: b.label, xy: b.box }))
     : people.map(([id, ...xy]) => ({ id: id as number | null, label: `#${id}`, xy: xy as number[] }));
@@ -87,6 +88,7 @@ export function Player(p: Props) {
         playsInline
         preload="auto"
         onPlay={p.onPlay}
+        onSeeked={(e) => p.proof && Math.abs(e.currentTarget.currentTime - p.proof.t) > 0.5 && p.onPlay()}
         className="absolute inset-0 size-full"
         aria-label={`Video: ${p.video.name}`}
       />
@@ -165,13 +167,12 @@ export function Player(p: Props) {
               );
             }
             const id = b.id;
-            const picked = p.staff.includes(id);
             return (
               <button
                 key={i}
-                aria-pressed={picked}
-                aria-label={`Person ${id}`}
-                onClick={() => p.onStaff(picked ? p.staff.filter((s) => s !== id) : [...p.staff, id])}
+                aria-pressed={isStaff}
+                aria-label={`Person ${id} is staff`}
+                onClick={() => p.onRole(id, !isStaff)}
                 className={`${look} pointer-events-auto hover:bg-white/20`}
                 style={style}
               >
