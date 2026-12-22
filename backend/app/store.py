@@ -95,6 +95,14 @@ def list_samples() -> list[dict]:
     return [m for m in metas if m.get("sample")]
 
 
+def jobs_since(oldest: float) -> int:
+    """Uploads that wait or run now. Older ones are dead."""
+    metas = [json.loads(p.read_text("utf-8")) for p in DATA.glob("*/meta.json")]
+    return sum(
+        m["status"] in ("queued", "working") and not m.get("sample") and m.get("created", 0) > oldest for m in metas
+    )
+
+
 def delete_expired(now: float | None = None) -> list[str]:
     """Delete visitor uploads older than 24 hours. Samples stay."""
     now = now or time.time()

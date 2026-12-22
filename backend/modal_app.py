@@ -1,0 +1,84 @@
+"""Runs the backend on Modal: a small web container, and one GPU job for each upload.
+
+Deploy (from backend/):  FRONTEND_URL=https://your-app.vercel.app uvx modal deploy modal_app.py
+Copy the samples once:   uvx modal volume put tablewatch-data data/<sample id> /<sample id>
+Secret "tablewatch":     GROQ_API_KEY
+"""
+
+import os
+from pathlib import Path
+
+import modal
+
+BACKEND = Path(__file__).parent
+WARM_UP = (
+    "from ultralytics import YOLO, YOLOE; YOLO('yolo26n.pt'); YOLO('yolo26n-pose.pt'); "
+    "YOLOE('yoloe-26s-seg.pt').set_classes(['cup'])"
+)
+
+image = (
+    modal.Image.debian_slim(python_version="3.12")
+    .apt_install("git", "libgl1", "libglib2.0-0")
+    .pip_install_from_requirements(str(BACKEND / "requirements.txt"))
+    .workdir("/root")
+    .run_commands(f'python -c "{WARM_UP}"')  # model files are in the image, not downloaded for a visitor
+    .env({"DATA_DIR": "/data", "CORS_ORIGINS": os.environ.get("FRONTEND_URL", "http://localhost:3000")})
+    .add_local_dir(BACKEND / "app", "/root/app", ignore=["__pycache__"])
+)
+app = modal.App("tablewatch-api", image=image)
+volume = modal.Volume.from_name("tablewatch-data", create_if_missing=True)
+
+
+@app.function(gpu="T4", volumes={"/data": volume}, max_containers=1, timeout=900, scaledown_window=10)
+def gpu_job(vid: str):
+    from app.main import run_job
+
+    volume.reload()
+    run_job(vid)
+    volume.commit()
+
+
+@app.function(volumes={"/data": volume}, schedule=modal.Period(hours=1))
+def delete_expired():
+    from app import store
+
+    volume.reload()
+    store.delete_expired()
+    volume.commit()
+
+
+@app.function(
+    volumes={"/data": volume},
+    secrets=[modal.Secret.from_name("tablewatch")],
+    cpu=(0.5, 2.0),
+    memory=(1536, 4096),
+    max_containers=1,  # keeps the free credit safe, and the visitor limits are in memory
+    scaledown_window=120,
+    timeout=600,
+)
+@modal.concurrent(max_inputs=20)
+@modal.asgi_app()
+def api():
+    from app import main
+
+    def start_job(vid: str) -> None:
+        volume.commit()
+        gpu_job.spawn(vid)
+
+    def sync() -> None:
+        try:
+            volume.commit()
+            volume.reload()
+        except RuntimeError as e:  # a visitor is watching a video, so a file is open. The next check tries again.
+            print("volume busy", e)
+
+    main.start_job, main.sync = start_job, sync
+
+    async def with_visitor_address(scope, receive, send):
+        """The proxy adds the visitor's address last. Earlier ones come from the visitor and can be fake."""
+        sent = dict(scope.get("headers", [])).get(b"x-forwarded-for", b"").decode()
+        if sent:
+            scope = {**scope, "client": (sent.split(",")[-1].strip(), 0)}
+        await main.app(scope, receive, send)
+
+    return with_visitor_address

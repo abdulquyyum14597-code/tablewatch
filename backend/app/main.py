@@ -29,7 +29,6 @@ _hits: dict[tuple, deque] = defaultdict(deque)
 MAX_QUEUE = 3
 JOB_TIMEOUT_S = 20 * 60
 _one_job = threading.Semaphore(1)
-_queue: set[str] = set()
 
 
 @asynccontextmanager
@@ -95,7 +94,7 @@ def ready_or_409(vid: str) -> dict:
 
 
 def run_job(vid: str) -> None:
-    """Analyses one upload. modal_app.py replaces this with a GPU job."""
+    """Analyses one upload. On Modal this runs in a GPU container."""
     with _one_job:
         raw, video = store.folder(vid) / "raw", store.folder(vid) / "video.mp4"
         try:
@@ -106,12 +105,14 @@ def run_job(vid: str) -> None:
             print("analysis failed", vid, repr(e))
             raw.unlink(missing_ok=True)
             store.update_meta(vid, status="failed", error="The video could not be analysed.")
-        finally:
-            _queue.discard(vid)
+
+
+def sync() -> None:
+    """Fetches files that another container wrote. modal_app.py replaces this; one machine needs nothing."""
 
 
 def start_job(vid: str) -> None:
-    _queue.add(vid)
+    """modal_app.py replaces this with a GPU job."""
     threading.Thread(target=run_job, args=(vid,), daemon=True).start()
 
 
@@ -147,7 +148,8 @@ def upload(request: Request, file: UploadFile):
     store.delete_expired()
     if (file.size or 0) > MAX_BYTES:
         raise HTTPException(413, "The file is larger than 50 MB.")
-    if len(_queue) >= MAX_QUEUE:
+    sync()
+    if store.jobs_since(time.time() - JOB_TIMEOUT_S) >= MAX_QUEUE:
         raise HTTPException(503, "Several videos are being analysed. Please try again in a few minutes.")
     limit(request, "uploads per day", UPLOADS_PER_DAY, 86400)
     vid = secrets.token_urlsafe(16)
@@ -182,6 +184,9 @@ def upload(request: Request, file: UploadFile):
 @app.get("/api/videos/{vid}")
 def video_info(vid: str):
     meta = meta_or_404(vid)
+    if meta["status"] in ("queued", "working"):
+        sync()
+        meta = meta_or_404(vid)
     if meta["status"] in ("queued", "working") and time.time() - meta["created"] > JOB_TIMEOUT_S:
         return store.update_meta(vid, status="failed", error="The analysis stopped before it finished.")
     if meta["status"] != "ready":
