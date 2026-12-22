@@ -109,7 +109,7 @@ export function Player(p: Props) {
                 />
               </svg>
               <span
-                className="absolute bg-white/90 px-1.5 text-xs font-bold text-ink"
+                className={`absolute bg-white/90 px-1.5 text-xs font-bold text-ink ${edit ? "" : "max-sm:hidden"}`}
                 style={{ left: `${r.x1 * 100}%`, top: `${r.y1 * 100}%` }}
               >
                 {z.name}

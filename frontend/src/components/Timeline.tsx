@@ -18,12 +18,19 @@ function bars(e: ZoneEvent, kind: string, duration: number): Bar[] {
   return [wait, after].filter((b) => b.to > b.from);
 }
 
+const KEYS = [
+  ["table", "bg-ticket", "Guests, no staff visit yet"],
+  ["table", "bg-served", "After staff came"],
+  ["counter", "bg-served/60", "Someone at the counter"],
+  ["door", "bg-bottle", "Came in"],
+  ["door", "ring-2 ring-inset ring-bottle", "Went out"],
+];
+
 /** One row for each area, lined up with the video. Yellow is waiting. */
 export function Timeline({ video, time, onSeek }: { video: Video; time: number; onSeek: (t: number) => void }) {
   const zones = video.zones ?? [];
   if (!zones.length) return null;
   const pct = (t: number) => `${(Math.min(t, video.duration) / video.duration) * 100}%`;
-  const hasTable = zones.some((z) => z.kind === "table");
   return (
     <section aria-label="Timeline" className="mt-4">
       {!video.staff_ids?.length && (
@@ -51,18 +58,14 @@ export function Timeline({ video, time, onSeek }: { video: Video; time: number; 
           </div>
         ))}
       </div>
-      {hasTable && (
-        <p className="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-sm text-quiet">
-          <span>
-            <i className="mr-1.5 inline-block size-3 bg-ticket" />
-            Guests waiting
+      <p className="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-sm text-quiet">
+        {KEYS.filter(([kind]) => zones.some((z) => z.kind === kind)).map(([, look, text]) => (
+          <span key={text}>
+            <i className={`mr-1.5 inline-block size-3 ${look}`} />
+            {text}
           </span>
-          <span>
-            <i className="mr-1.5 inline-block size-3 bg-served" />
-            Staff has come
-          </span>
-        </p>
-      )}
+        ))}
+      </p>
     </section>
   );
 }
