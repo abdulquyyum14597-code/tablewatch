@@ -192,13 +192,13 @@ def same_clothes(h: list[float], ref: list[float]) -> bool:
     """Compares strong colours only, because black, grey, wood and skin are on everyone.
 
     A plain dark uniform has too little colour for that, so it needs a near-exact match.
-    Measured on the coffee clip: the server's tracks score 0.35 or more, everyone else 0.26 or less.
+    Measured on both tuning clips: clear views of the server score 0.71 or more, every guest 0.32 or less.
     """
     colour = [i for i in range(36) if i not in (0, 3)]  # 0 and 3 are the weak reds of skin and wood
     share = sum(ref[i] for i in colour)
     if share < 0.25:
         return sum(map(min, h, ref)) >= 0.85
-    return sum(min(h[i], ref[i]) for i in colour) / share >= 0.33
+    return sum(min(h[i], ref[i]) for i in colour) / share >= 0.5
 
 
 def staff_ids(clothing: dict[int, list[float]], picked: list[int], manual: dict[int, str]) -> set[int]:

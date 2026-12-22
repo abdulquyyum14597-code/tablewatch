@@ -93,8 +93,7 @@ def analyze(vid: str) -> dict:
                     crop = img[max(0, int(y1)) : int(y2), max(0, int(x1)) : int(x2)]
                     if crop.size == 0:
                         continue
-                    if len(hists[tid]) < 40:
-                        hists[tid].append(clothing_histogram(crop))
+                    hists[tid].append(clothing_histogram(crop))
                     if tid not in best or crop.size > best[tid][0]:
                         best[tid] = (crop.size, t)
             if i % (step * 25) == 0:
