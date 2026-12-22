@@ -9,13 +9,14 @@ import time
 from collections import defaultdict, deque
 from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import Literal
+from typing import Annotated, Literal
 
 from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException, Request, UploadFile
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StringConstraints
 
 from app import agent, analyze, events, store
 from app.tools import Scene
@@ -60,6 +61,12 @@ async def refuse_large_bodies(request: Request, call_next):
     return await call_next(request)
 
 
+@app.exception_handler(RequestValidationError)
+async def bad_input(_, e: RequestValidationError):
+    """Does not repeat the input like FastAPI does, because NaN cannot be sent back as JSON."""
+    return JSONResponse({"detail": [{"loc": x["loc"], "msg": x["msg"]} for x in e.errors()]}, 422)
+
+
 # Added last, so it is the outer layer and refusals above carry its headers too.
 app.add_middleware(
     CORSMiddleware,
@@ -69,7 +76,8 @@ app.add_middleware(
 )
 
 
-def limit(request: Request, what: str, most: int, seconds: float) -> None:
+def limit(request: Request, what: str, most: int, seconds: float) -> deque:
+    """Counts one use. The caller can take it back with .pop() if nothing was used."""
     # shortcut: counts are in memory, so they reset on restart. Move to a database if there is more than one server.
     q, now = _hits[(what, request.client.host if request.client else "")], time.time()
     while q and now - q[0] > seconds:
@@ -77,6 +85,7 @@ def limit(request: Request, what: str, most: int, seconds: float) -> None:
     if len(q) >= most:
         raise HTTPException(429, f"Limit reached: {most} {what}. Please try again later.")
     q.append(now)
+    return q
 
 
 def meta_or_404(vid: str) -> dict:
@@ -116,10 +125,13 @@ def start_job(vid: str) -> None:
     threading.Thread(target=run_job, args=(vid,), daemon=True).start()
 
 
+Share = Annotated[float, Field(ge=-0.01, le=1.01)]  # of the picture width or height; the site can be off by rounding
+
+
 class Zone(BaseModel):
-    name: str = Field(min_length=1, max_length=40)
+    name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=40)]
     kind: Literal["table", "counter", "door"]
-    poly: list[tuple[float, float]] = Field(min_length=3, max_length=12)
+    poly: list[tuple[Share, Share]] = Field(min_length=3, max_length=12)
 
 
 class Setup(BaseModel):
@@ -151,7 +163,7 @@ def upload(request: Request, file: UploadFile):
     sync()
     if store.jobs_since(time.time() - JOB_TIMEOUT_S) >= MAX_QUEUE:
         raise HTTPException(503, "Several videos are being analysed. Please try again in a few minutes.")
-    limit(request, "uploads per day", UPLOADS_PER_DAY, 86400)
+    used = limit(request, "uploads per day", UPLOADS_PER_DAY, 86400)
     vid = secrets.token_urlsafe(16)
     folder = store.folder(vid)
     name = Path(file.filename or "My video").stem[:60]
@@ -171,11 +183,14 @@ def upload(request: Request, file: UploadFile):
         duration, *_ = analyze.probe(raw)
         if duration > MAX_SECONDS + 1:
             raise HTTPException(413, f"The video is longer than {MAX_SECONDS} seconds.")
+        analyze.frame_at(raw, 0)  # a damaged file can still have a readable header
     except HTTPException:
         shutil.rmtree(folder, ignore_errors=True)
+        used.pop()
         raise
     except Exception:
         shutil.rmtree(folder, ignore_errors=True)
+        used.pop()
         raise HTTPException(415, "This file is not a readable video.") from None
     start_job(vid)
     return meta
@@ -198,7 +213,7 @@ def video_info(vid: str):
 
 @app.get("/api/videos/{vid}/file")
 def video_file(vid: str):
-    meta_or_404(vid)
+    ready_or_409(vid)
     return FileResponse(store.folder(vid) / "video.mp4", media_type="video/mp4")
 
 
@@ -226,9 +241,9 @@ def ask(vid: str, body: Question, request: Request):
     ready_or_409(vid)
     if hit := agent.cached(vid, body.question):  # free, so it works even when the AI limit is used up
         return hit
+    if not os.environ.get("GROQ_API_KEY"):  # see .env.example
+        raise HTTPException(503, "New questions are switched off on this server. The timeline still works.")
     limit(request, "questions per hour", QUESTIONS_PER_HOUR, 3600)
-    if not os.environ.get("GROQ_API_KEY"):
-        raise HTTPException(503, "Questions are switched off: the server has no GROQ_API_KEY.")
     try:
         return agent.ask(vid, body.question)
     except agent.RateLimited:

@@ -17,6 +17,7 @@ def api(monkeypatch):
 def fake_video(monkeypatch, seconds):
     monkeypatch.setattr(main.analyze, "probe", lambda p: (seconds, 25, 640, 360))
     monkeypatch.setattr(main.analyze, "to_web_video", lambda a, b, s=None: b.write_bytes(b"x"))
+    monkeypatch.setattr(main.analyze, "frame_at", lambda p, t: None)
 
 
 MP4 = b"\0\0\0\x18ftypisom"
@@ -45,6 +46,38 @@ def test_upload_rejects_long_large_and_broken_files(api, monkeypatch):
     monkeypatch.setattr(main, "MAX_BYTES", 2)
     assert send(api).status_code == 413
     assert len(list(store.DATA.iterdir())) == before  # nothing is left behind
+
+
+def test_refused_files_do_not_use_up_the_limit(api, monkeypatch):
+    fake_video(monkeypatch, 20)
+    for _ in range(4):
+        assert send(api, b"not a video").status_code == 415
+    assert send(api).status_code == 201
+
+
+def test_damaged_file_is_refused(api, monkeypatch):
+    fake_video(monkeypatch, 20)
+
+    def no_picture(p, t):
+        raise ValueError
+
+    monkeypatch.setattr(main.analyze, "frame_at", no_picture)
+    assert send(api).status_code == 415
+
+
+@pytest.mark.parametrize("name,x", [("  ", "0"), ("Table", "NaN"), ("Table", "1e300"), ("Table", "-500")])
+def test_bad_areas_are_refused_and_the_video_still_opens(api, video, name, x):
+    mine = video("mine", sample=False, created=time.time())
+    body = f'{{"zones": [{{"name": "{name}", "kind": "table", "poly": [[{x}, 0], [1, 0], [1, 1]]}}]}}'
+    r = api.put(f"/api/videos/{mine}/setup", content=body, headers={"Content-Type": "application/json"})
+    assert r.status_code == 422
+    assert api.get(f"/api/videos/{mine}").status_code == 200
+
+
+def test_file_of_a_waiting_upload_is_409(api, video):
+    mine = video("mine", sample=False, created=time.time())
+    store.update_meta(mine, status="queued")
+    assert api.get(f"/api/videos/{mine}/file").status_code == 409
 
 
 @pytest.mark.parametrize("bad", ["..", "..%2f..%2fx", "a%00b", "nope"])
