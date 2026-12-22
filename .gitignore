@@ -12,3 +12,6 @@ mobileclip*
 
 backend/evals/clips/
 .playwright-cli/
+*.tsbuildinfo
+next-env.d.ts
+backend/evals/labels/meva/
