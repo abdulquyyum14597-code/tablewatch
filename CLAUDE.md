@@ -22,6 +22,11 @@ Run backend commands from `backend/`. The virtual environment is `backend/.venv`
 - C: is nearly full on this laptop. Put caches and temporary files on D:.
 - The laptop has 2 cores and no GPU. Do not run two video jobs at once.
 
+## Git
+
+- Commit and push after every small working step, so that any step can be undone.
+- Run the tests before each push.
+
 ## Definition of done
 
 A change is not finished because it looks right. For a feature or a fix to analysis, events, tools or the agent:
