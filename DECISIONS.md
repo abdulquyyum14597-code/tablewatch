@@ -49,6 +49,21 @@ Someone came in if their track starts at the door and moves into the room, and w
 
 Cost: if the tracker loses someone who is standing close to a door, that counts as a visit.
 
+## One box for each body
+
+YOLO26 sometimes outlines a whole person and their upper half as two people. A tester found it: the app said 21 people at a moment when 17 were in view.
+The app now drops a box if it lies inside another one and both start at the same head. MOT17 scores stayed within 0.1 points.
+
+Cost: a person directly behind another of the same height can be dropped. On the coffee clips the app now counts about one person too few on average.
+
+## A staff track can start on a guest
+
+The tracker can jump from a guest to a staff member who walks past, and then the guest looks like staff. This gave a false waiting time.
+The app compares the clothes with the marked staff each second. If they clearly differ for 5 seconds, that part gets its own number.
+I tried this for all people first. Half of the changes it found were one person walking into other light, so it is used for staff only.
+
+Cost: it needs staff with a strong clothing colour. In dark uniforms the mistake can still happen.
+
 ## Common objects come from the main YOLO model
 
 YOLOE can look for any word, but it found one bag where at least three were in view, and called an ornament a cup. The standard model did better on both.
