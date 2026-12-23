@@ -34,7 +34,7 @@ def system_prompt(scene: Scene) -> str:
         "- Call a tool for every fact. Never count, add, subtract or estimate yourself.\n"
         "- Copy numbers and times exactly as the tools give them.\n"
         "- For a total over all doors, call zone_stats without a zone and use all_doors.\n"
-        "- Answer in one to three short, plain sentences, with no Markdown.\n"
+        "- Answer in one to three short, complete sentences that say what each number means, with no Markdown.\n"
         "- If a tool gives a person's number, write it with a # sign. If not, say 'the guest' or 'staff'.\n"
         "- If a result has a warning, a note that matters, or ai_judgement, say so in a few words.\n"
         f"- If the tools cannot answer, say: {CANNOT_TELL} Then say what is missing.\n"
