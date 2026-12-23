@@ -91,6 +91,13 @@ def test_backup_model_answers_when_the_main_one_is_used_up(video):
     assert used[:2] == [agent.TEXT_MODEL, agent.BACKUP_MODEL]
 
 
+def test_giving_up_without_a_tool_gets_one_more_chance(video):
+    c = FakeClient(agent.CANNOT_TELL, {"tool": "zone_stats"}, "Table 1 waited 25 seconds.")
+    assert agent.ask(video(), "How long?", c)["answer"] == "Table 1 waited 25 seconds."
+    c = FakeClient(agent.CANNOT_TELL + " Prices are missing.", agent.CANNOT_TELL + " Prices are missing.")
+    assert agent.ask(video("v2"), "How much money?", c)["answer"].endswith("Prices are missing.")
+
+
 def test_second_ask_uses_the_cache(video):
     vid = video()
     agent.ask(vid, "How many people?", FakeClient({"tool": "count_people"}, "At most 2 people."))
@@ -117,8 +124,8 @@ def test_second_ask_uses_the_cache(video):
         ("At 1 minute and 5 seconds she left.", {"t": "1:05"}, True),
         ("They waited 45 seconds.", {"t": "0:45"}, False),
         ("5 guests", {"t": "0:05"}, False),
-        ("5 guests", {"person": 5}, False),
-        ("#5 stayed longest", {"person": 5}, True),
+        ("5 guests", {"person": "#5"}, False),
+        ("#5 stayed longest", {"person": "#5"}, True),
         ("A dozen people", {"n": 3}, False),
         ("Fifteen people", {"n": 3}, False),
         ("45 cups", {"object": "45 cups", "n": 3}, False),

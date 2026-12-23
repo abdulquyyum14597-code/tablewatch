@@ -116,7 +116,10 @@ def zone_stats(scene: Scene, zone=None) -> tuple[dict, dict | None]:
             if stays:
                 item["average_stay"], item["longest_stay"] = span(float(np.mean(stays))), span(max(stays))
                 longest = max(evs, key=lambda e: e["stay_s"])
-                item["longest_stay_person"], item["longest_stay_began"] = longest["person"], clock(longest["start"])
+                item["longest_stay_person"], item["longest_stay_began"] = (
+                    f"#{longest['person']}",
+                    clock(longest["start"]),
+                )
                 item["note"] = "Someone the camera lost for a while can count as two visits."
                 moments += [(e["stay_s"], e["start"], z["name"]) for e in evs]
         else:
@@ -323,7 +326,7 @@ def inspect_people(scene: Scene, question: str, role="any", start=None, end=None
     match = [int(str(p).lstrip("#")) for p in data.get("people", []) if str(p).lstrip("#").isdigit()]
     match = [p for p in dict.fromkeys(match) if p in ids]  # the model may only name people on the sheet
     result = {
-        "matching_people": match,
+        "matching_people": [f"#{p}" for p in match],
         "matches": len(match),
         "people_checked": len(ids),
         "reason": str(data.get("reason", ""))[:300],
@@ -366,10 +369,15 @@ def _spec(name: str, text: str, props: dict, required=()) -> dict:
 
 
 SPECS = [
-    _spec("count_people", "How many people, customers or staff are in the video.", {**_ROLE, **_TIME}),
+    _spec(
+        "count_people",
+        "How many people, customers or staff are in the whole picture: at most, on average, and when it was busiest. "
+        "Not for one table or door.",
+        {**_ROLE, **_TIME},
+    ),
     _spec(
         "zone_stats",
-        "Times at tables, counters and doors: when guests sat down, how long until staff came, "
+        "People and times at tables, counters and doors: how many guests sat down and when, how long until staff came, "
         "how long people stood at the counter, and how many people came in or went out.",
         {"zone": {"type": "string", "description": "Name of one area. Leave out for all."}},
     ),

@@ -11,7 +11,6 @@ TENS = "twenty thirty forty fifty sixty seventy eighty ninety".split()
 VALUE = {w: i for i, w in enumerate(SMALL)} | {w: 20 + 10 * i for i, w in enumerate(TENS)}
 VALUE |= {"dozen": 12, "couple": 2, "pair": 2, "twice": 2, "hundred": 100}
 UNIT = {"h": 3600, "m": 60, "s": 1}
-IDS = {"matching_people", "longest_stay_person", "person"}
 # Text the AI wrote, and settings. They are not measurements.
 NOT_EVIDENCE = {"object", "role", "reason", "warning", "note", "error", "name", "kind", "moments_checked"}
 
@@ -64,7 +63,7 @@ def evidence(result, key: str = "") -> set[tuple[str, float]]:
     if isinstance(result, list):
         return set().union(*(evidence(v, key) for v in result))
     if isinstance(result, int | float):
-        return {("id" if key in IDS else "plain", float(result))}
+        return {("plain", float(result))}
     return find(result)
 
 

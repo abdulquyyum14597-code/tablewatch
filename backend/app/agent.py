@@ -37,8 +37,7 @@ def system_prompt(scene: Scene) -> str:
         "- For a total over all doors, call zone_stats without a zone and use all_doors.\n"
         "- Answer in one to three short sentences, with no Markdown.\n"
         "- Never reply with only a number: say what it counts or measures.\n"
-        "- Write # only before the label of one person, from matching_people or longest_stay_person. "
-        "Without a label, say 'the guest' or 'staff'. Never write # before a count.\n"
+        "- Tools may name a person with a label. Copy it as it is, or say 'the guest' or 'staff'.\n"
         "- If a result has a warning, a note that matters, or ai_judgement, say so in a few words.\n"
         f"- If the tools cannot answer, say: {CANNOT_TELL} Then say what is missing.\n"
         "- Do not identify anyone or guess ethnicity, religion or health."
@@ -98,14 +97,16 @@ def ask(vid: str, question: str, client=None) -> dict:
         refused = text.replace("’", "'").startswith(CANNOT_TELL[:12])
         bad = numbers.unsupported(text, known, names)
         measured = any("error" not in s["result"] for s in steps)
-        if not bad and (measured or refused):
+        if not bad and (measured or (refused and (steps or retried))):
             break
+        gave_up = refused and not bad  # without trying a tool, so it gets one more chance
         refused = True
         text = CANNOT_TELL
         if retried:
             break
         retried = True
         problem = f"No tool returned these numbers: {bad}." if bad else "No tool gave a result."
+        problem = "You have not tried a tool yet." if gave_up else problem
         messages += [
             {"role": "assistant", "content": msg.content or ""},
             {"role": "user", "content": f"{problem} Use the tools and answer again with only their numbers."},
