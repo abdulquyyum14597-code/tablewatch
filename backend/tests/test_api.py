@@ -142,6 +142,15 @@ def test_uploads_wait_their_turn(api, video, monkeypatch):
     assert send(api).status_code == 201
 
 
+def test_all_visitors_share_a_daily_limit(api, video, monkeypatch):
+    fake_video(monkeypatch, 20)
+    monkeypatch.setattr(main, "ALL_UPLOADS_PER_DAY", 1)
+    video("sample")
+    assert send(api).status_code == 201
+    r = send(api)
+    assert r.status_code == 503 and "today" in r.json()["detail"]
+
+
 def test_job_failure_is_reported_and_leaves_no_raw_file(video):
     vid = video("broken", sample=False, created=time.time(), status="queued")
     (store.folder(vid) / "raw").write_bytes(b"junk")

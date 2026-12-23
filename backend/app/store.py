@@ -95,6 +95,12 @@ def list_samples() -> list[dict]:
     return [m for m in metas if m.get("sample")]
 
 
+def uploads() -> int:
+    """All visitor uploads of the last 24 hours, because older ones are deleted. Survives a restart."""
+    metas = [json.loads(p.read_text("utf-8")) for p in DATA.glob("*/meta.json")]
+    return sum(not m.get("sample") and not expired(m) for m in metas)
+
+
 def jobs_since(oldest: float) -> int:
     """Uploads that wait or run now. Older ones are dead."""
     metas = [json.loads(p.read_text("utf-8")) for p in DATA.glob("*/meta.json")]

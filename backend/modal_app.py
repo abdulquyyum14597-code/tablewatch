@@ -5,7 +5,10 @@ Copy the samples once:   uvx modal volume put tablewatch-data data/<sample id> /
 Secret "tablewatch":     GROQ_API_KEY
 """
 
+import asyncio
 import os
+import threading
+import time
 from pathlib import Path
 
 import modal
@@ -33,7 +36,7 @@ CORES = 8
 
 
 # shortcut: processors only, because Modal wants a payment card for a GPU. Use gpu="T4" when there is one.
-@app.function(cpu=CORES, memory=4096, volumes={"/data": volume}, max_containers=1, timeout=1800, scaledown_window=10)
+@app.function(cpu=CORES, memory=4096, volumes={"/data": volume}, max_containers=1, timeout=1200, scaledown_window=10)
 def video_job(vid: str):
     import torch
 
@@ -69,16 +72,26 @@ def delete_expired():
 def api():
     from app import main
 
+    one, busy, last = threading.Lock(), threading.Event(), [0.0]
+
     def start_job(vid: str) -> None:
         volume.commit()
         video_job.spawn(vid)
 
     def sync() -> None:
-        try:
-            volume.commit()
-            volume.reload()
-        except RuntimeError as e:  # a visitor is watching a video, so a file is open. The next check tries again.
-            print("volume busy", e)
+        """The volume looks empty while it reloads, so new requests wait, and it reloads at most every 4 seconds."""
+        with one:
+            if time.monotonic() - last[0] < 4:
+                return
+            busy.set()
+            try:
+                volume.commit()
+                volume.reload()
+            except RuntimeError as e:  # a visitor is watching a video, so a file is open. The next check tries again.
+                print("volume busy", e)
+            finally:
+                last[0] = time.monotonic()
+                busy.clear()
 
     main.start_job, main.sync = start_job, sync
 
@@ -87,6 +100,8 @@ def api():
         sent = dict(scope.get("headers", [])).get(b"x-forwarded-for", b"").decode()
         if sent:
             scope = {**scope, "client": (sent.split(",")[-1].strip(), 0)}
+        while busy.is_set():
+            await asyncio.sleep(0.05)
         await main.app(scope, receive, send)
 
     return with_visitor_address

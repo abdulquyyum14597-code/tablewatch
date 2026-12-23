@@ -25,6 +25,7 @@ load_dotenv()
 MAX_BYTES = 50 * 1024 * 1024
 MAX_SECONDS = 60
 UPLOADS_PER_DAY = int(os.environ.get("UPLOADS_PER_DAY", "3"))
+ALL_UPLOADS_PER_DAY = int(os.environ.get("ALL_UPLOADS_PER_DAY", "20"))  # protects the free computing credit
 QUESTIONS_PER_HOUR = int(os.environ.get("QUESTIONS_PER_HOUR", "20"))
 _hits: dict[tuple, deque] = defaultdict(deque)
 MAX_QUEUE = 3
@@ -163,6 +164,8 @@ def upload(request: Request, file: UploadFile):
     sync()
     if store.jobs_since(time.time() - JOB_TIMEOUT_S) >= MAX_QUEUE:
         raise HTTPException(503, "Several videos are being analysed. Please try again in a few minutes.")
+    if store.uploads() >= ALL_UPLOADS_PER_DAY:
+        raise HTTPException(503, "All free uploads for today are used up. Please try again tomorrow or open a sample.")
     used = limit(request, "uploads per day", UPLOADS_PER_DAY, 86400)
     vid = secrets.token_urlsafe(16)
     folder = store.folder(vid)
