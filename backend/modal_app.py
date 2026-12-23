@@ -1,4 +1,4 @@
-"""Runs the backend on Modal: a small web container, and one GPU job for each upload.
+"""Runs the backend on Modal: a small web container, and one job for each upload.
 
 Deploy (from backend/):  FRONTEND_URL=https://your-app.vercel.app uvx modal deploy modal_app.py
 Copy the samples once:   uvx modal volume put tablewatch-data data/<sample id> /<sample id>
@@ -29,9 +29,17 @@ app = modal.App("tablewatch-api", image=image)
 volume = modal.Volume.from_name("tablewatch-data", create_if_missing=True)
 
 
-@app.function(gpu="T4", volumes={"/data": volume}, max_containers=1, timeout=900, scaledown_window=10)
-def gpu_job(vid: str):
+CORES = 8
+
+
+# shortcut: processors only, because Modal wants a payment card for a GPU. Use gpu="T4" when there is one.
+@app.function(cpu=CORES, memory=4096, volumes={"/data": volume}, max_containers=1, timeout=1800, scaledown_window=10)
+def video_job(vid: str):
+    import torch
+
     from app.main import run_job
+
+    torch.set_num_threads(CORES)
 
     volume.reload()
     run_job(vid)
@@ -63,7 +71,7 @@ def api():
 
     def start_job(vid: str) -> None:
         volume.commit()
-        gpu_job.spawn(vid)
+        video_job.spawn(vid)
 
     def sync() -> None:
         try:

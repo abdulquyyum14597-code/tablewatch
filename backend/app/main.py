@@ -103,7 +103,7 @@ def ready_or_409(vid: str) -> dict:
 
 
 def run_job(vid: str) -> None:
-    """Analyses one upload. On Modal this runs in a GPU container."""
+    """Analyses one upload. On Modal this runs in its own container."""
     with _one_job:
         raw, video = store.folder(vid) / "raw", store.folder(vid) / "video.mp4"
         try:
@@ -121,7 +121,7 @@ def sync() -> None:
 
 
 def start_job(vid: str) -> None:
-    """modal_app.py replaces this with a GPU job."""
+    """modal_app.py replaces this with a job in its own container."""
     threading.Thread(target=run_job, args=(vid,), daemon=True).start()
 
 
