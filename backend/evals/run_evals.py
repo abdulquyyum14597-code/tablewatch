@@ -166,11 +166,18 @@ def main(final: bool) -> int:
         L += [
             f"{a['questions']} questions, {a['models']}.",
             "",
-            "| System | Right | Numbers without evidence |",
+            "| System | Right | Said a wrong number |",
             "|---|---|---|",
         ]
         for s, n in (("agent", "TableWatch"), ("stills", f"Same vision model, {agent_eval.STILLS} still frames")):
-            L.append(f"| {n} | {a[s]['right']:.0%} | {a[s]['invented']:.0%} |")
+            L.append(f"| {n} | {a[s]['right']:.0%} | {a[s]['wrong_number']:.0%} |")
+        L += [
+            "",
+            "The still frames are the asked moment, or are spread over the asked part of the video.",
+            "Both systems are marked by the same rules, see `agent_eval.py`.",
+            f"Numbers without evidence from a tool: {a['agent']['invented']:.0%}. The app refuses such answers itself, "
+            "so this only checks that the refusal works.",
+        ]
     notes = HERE / "error_notes.md"
     L += [
         "",
