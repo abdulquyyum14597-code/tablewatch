@@ -61,6 +61,20 @@ Cost: small or half-hidden things are still missed, mostly bags. The app calls e
 The long clips come from MEVA, which is recorded for research with a fixed security camera and has a CC BY 4.0 licence.
 Its official labels say who enters, leaves and buys, so the event rules can be scored against someone else's work.
 
+## The live server has no graphics card
+
+Uploads run on 8 processor cores at Modal. A graphics card there needs a payment card on the account.
+A full 60-second clip of a busy room took under 3 minutes, which is acceptable for a demo.
+
+Cost: one upload runs at a time, so a second visitor waits. For real use, add `gpu="T4"` to `video_job` in `modal_app.py`.
+
+## A backup AI model for busy days
+
+Groq's free plan allows 100 requests a day for each model. When the main model is used up, a smaller one from the same family takes over.
+The number check is the same for both. The benchmark scores belong to the main model only.
+
+Cost: the smaller model may choose a wrong tool more often. I have not measured how often.
+
 ## AGPL-3.0
 
 Ultralytics YOLO has this licence, so this project needs it too. A closed product would need a paid Ultralytics licence.

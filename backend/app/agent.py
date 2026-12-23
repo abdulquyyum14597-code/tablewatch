@@ -7,6 +7,7 @@ from app import numbers, store
 from app.tools import SPECS, TOOLS, Scene, clock
 
 TEXT_MODEL = os.environ.get("TEXT_MODEL", "openai/gpt-oss-120b")
+BACKUP_MODEL = os.environ.get("BACKUP_MODEL", "openai/gpt-oss-20b")  # has its own daily limit
 MAX_STEPS = 5
 CANNOT_TELL = "I can't tell from this video."
 
@@ -49,6 +50,8 @@ def _call(client, **kwargs):
     try:
         return client.chat.completions.create(**kwargs)
     except groq.RateLimitError as e:
+        if kwargs["model"] == TEXT_MODEL and BACKUP_MODEL:
+            return _call(client, **{**kwargs, "model": BACKUP_MODEL})
         raise RateLimited from e
     except groq.APIError as e:
         raise Unavailable from e

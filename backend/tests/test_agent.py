@@ -1,6 +1,8 @@
 import json
 from types import SimpleNamespace as NS
 
+import groq
+import httpx
 import numpy as np
 import pytest
 
@@ -70,6 +72,23 @@ def test_null_means_left_out(video):
 def test_answer_may_name_the_part_that_was_searched(video):
     c = FakeClient({"tool": "count_people", "args": {"end": 30}}, "In the first 30 seconds, at most 1 person is there.")
     assert agent.ask(video(), "How many in the first 30 seconds?", c)["answer"].startswith("In the first 30")
+
+
+def test_backup_model_answers_when_the_main_one_is_used_up(video):
+    c = FakeClient({"tool": "zone_stats"}, "Table 1 waited 25 seconds.")
+    used = []
+
+    def create(**kw):
+        used.append(kw["model"])
+        if kw["model"] == agent.TEXT_MODEL:
+            raise groq.RateLimitError(
+                "used up", response=httpx.Response(429, request=httpx.Request("POST", "http://x")), body=None
+            )
+        return c.create(**kw)
+
+    client = NS(chat=NS(completions=NS(create=create)))
+    assert agent.ask(video(), "How long?", client)["answer"] == "Table 1 waited 25 seconds."
+    assert used[:2] == [agent.TEXT_MODEL, agent.BACKUP_MODEL]
 
 
 def test_second_ask_uses_the_cache(video):
