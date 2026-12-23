@@ -162,6 +162,23 @@ def main(final: bool) -> int:
         L += [
             f"**NOT RUN:** {a['not_run']}. To run: set `GROQ_API_KEY`, then the same command. It continues where it stopped."
         ]
+        if done := agent_eval.saved_scores():
+            L += [
+                "",
+                f"Answers so far, of {len((HERE / 'questions.jsonl').read_text('utf-8').splitlines())} questions:",
+                "",
+            ]
+            L += [
+                "| System | Model | Right | Said a wrong number | Without evidence | Failed |",
+                "|---|---|---|---|---|---|",
+            ]
+            for s in done:
+                name = "TableWatch" if s["system"] == "agent" else f"{agent_eval.STILLS} still frames only"
+                made_up = "-" if s["invented"] is None else s["invented"]
+                L.append(
+                    f"| {name} | {s['model']} | {s['right']} of {s['answered']} | {s['wrong_number']} | {made_up} "
+                    f"| {', '.join(s['failed']) or '-'} |"
+                )
     else:
         L += [
             f"{a['questions']} questions, {a['models']}.",

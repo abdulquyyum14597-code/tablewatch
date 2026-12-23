@@ -2,6 +2,8 @@
 
 Ask questions about a cafe's security video. `backend/` is Python 3.12 (FastAPI, YOLO26, Groq). `frontend/` is Next.js.
 
+Current state, file map and known problems: @CONTEXT.md. Update it when one of these changes.
+
 ## Commands
 
 Run backend commands from `backend/`. The virtual environment is `backend/.venv`.

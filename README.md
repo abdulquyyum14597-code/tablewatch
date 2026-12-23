@@ -45,11 +45,15 @@ Tracking is scored with the official TrackEval code on MOT17, a standard benchma
 |---|---|---|---|
 | Following people (HOTA, 0 to 100) | MOT17, 3 fixed-camera videos at 5 frames a second | 48.9 | 34.0 |
 | Counting people in a picture | MOT17, 363 pictures | 15% average error | 19% |
-| Counting people in a picture | Coffee clips, 20 pictures counted by hand | 7% average error | 19% |
+| Counting people in a picture | Coffee clips, 30 pictures counted by hand | 7% average error | 19% |
 | Door visits (F1, 0 to 1) | MEVA labels, 22 visits in 2 clips | 0.85 | 0.70 |
 | Purchases seen at the counter | MEVA labels, 12 purchases in 2 clips | 12 of 12 | 80% |
+| Door visits, clip kept aside | MEVA labels, 12 visits | 0.92 | 0.70 |
+| Purchases, clip kept aside | MEVA labels, 3 purchases | 3 of 3 | 80% |
 
-The door rules were adjusted on those same two coffee clips, so the last two rows are optimistic. A third clip was kept aside and will be scored once, when the code is final. The benchmark for the AI's answers is still running.
+The door rules were adjusted on the first two coffee clips, so those two rows are optimistic. The third clip was kept aside and scored once, after the code was final.
+
+The answers were tested with 32 of the 43 prepared questions. TableWatch got 30 right: 15 of 15 with the main language model and 15 of 17 with the smaller backup model. A count may be off by one or two people and still pass. A vision model that only gets still frames from the same videos was also asked 21 of these questions. It got 8 right, and TableWatch got 20 of the same 21. The other 11 questions, all about the third clip, were not asked because of the free daily limit of the AI service. The pass mark was set for all 43, so it is not claimed here.
 
 ## Limits
 

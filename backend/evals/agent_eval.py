@@ -27,7 +27,7 @@ def right(q: dict, answer: str, names: list[str] = ()) -> bool:
     text = numbers.without_names(answer, names)
     refused = "can't tell" in text or "cannot tell" in text
     if q.get("refuse"):
-        return refused and " but " not in text
+        return refused and " but " not in re.split("can't tell|cannot tell", text)[-1]
     if refused:
         return False
     denied = re.search(r"\b(no|not|none|nobody|neither|never)\b|n't\b", text)
@@ -157,6 +157,26 @@ def main() -> dict:
     return out
 
 
+def saved_scores() -> list[dict]:
+    """Scores of the answers so far for the current code, for each system and model."""
+    questions = {q["id"]: q for q in map(json.loads, (HERE / "questions.jsonl").read_text("utf-8").splitlines())}
+    code = {"agent": _hash(agent, numbers, tools, events), "stills": _hash(ask_stills, still_times)}
+    groups = {}
+    for r in map(json.loads, SAVED.read_text("utf-8").splitlines()) if SAVED.exists() else []:
+        q = questions.get(r["id"])
+        if q and q["question"] == r["question"] and r.get("code") == code[r["system"]]:
+            model = r["models"].split(" + ")[r["system"] == "stills"]
+            groups.setdefault((r["system"], model), {})[r["id"]] = (q, r["out"])
+    out = []
+    for (system, model), got in sorted(groups.items()):
+        ok = {i: right(q, o["answer"], area_names(q["video"])) for i, (q, o) in got.items()}
+        wrong = sum(wrong_number(q, o["answer"]) for q, o in got.values())
+        made_up = sum(invented(q, o) for q, o in got.values()) if system == "agent" else None
+        out.append({"system": system, "model": model, "answered": len(got), "right": sum(ok.values())})
+        out[-1] |= {"wrong_number": wrong, "invented": made_up, "failed": sorted(i for i in ok if not ok[i])}
+    return out
+
+
 def _hash(*parts) -> str:
     return hashlib.sha256("".join(map(inspect.getsource, parts)).encode()).hexdigest()[:12]
 
@@ -172,6 +192,8 @@ def self_check() -> None:
     assert not right(q, "#11 is in view with 3 people.")
     assert not right(q, "I can’t tell from this video. 11 would be a guess.")
     assert right({"refuse": True}, "I can't tell from this video.")
+    assert right({"refuse": True}, "I see a tablet, but no food. I can't tell from this video.")
+    assert not right({"refuse": True}, "I can't tell from this video, but it may be coffee.")
     assert right({"number": [1, 1], "words": ["one laptop"]}, "There is one laptop.")
     assert not right({"words": ["yes", "scarf"], "not": ["no one"]}, "No one wears a scarf.")
     ok = {

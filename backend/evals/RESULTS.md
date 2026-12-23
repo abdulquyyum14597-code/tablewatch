@@ -85,6 +85,14 @@ so it has no precision. MEVA labels people only during listed activities, so it 
 
 **NOT RUN:** no GROQ_API_KEY. 43 questions are ready. To run: set `GROQ_API_KEY`, then the same command. It continues where it stopped.
 
+Answers so far, of 43 questions:
+
+| System | Model | Right | Said a wrong number | Without evidence | Failed |
+|---|---|---|---|---|---|
+| TableWatch | openai/gpt-oss-120b | 15 of 15 | 0 | 0 | - |
+| TableWatch | openai/gpt-oss-20b | 15 of 17 | 0 | 0 | q22, q31 |
+| 3 still frames only | qwen/qwen3.8-27b | 8 of 21 | 7 | - | q04, q05, q06, q07, q08, q09, q13, q14, q15, q16, q19, q20, q24 |
+
 ## Causes of errors, seen by eye
 
 Checked on 2026-12-23 by looking at the video around each door error in the two tuning clips.
