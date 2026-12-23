@@ -27,7 +27,7 @@
     "coffee-1105": {
       "name": "Coffee stand, 11:05",
       "view": "coffee",
-      "staff_at": [],
+      "staff_at": [[150, 0.063, 0.685]],
       "suggestions": ["How many people are there at the busiest moment?", "Which table was used longest?", "How many people came in?", "Who carries a backpack?"]
     },
     "waitress": {
