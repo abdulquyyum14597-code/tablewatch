@@ -8,8 +8,7 @@ Checked on 2026-12-23 by looking at the video around each door error in the two 
 | coffee-1100 | 4:21 | False entry, main door | A man walks behind a woman near the door and gets a new number when he appears again. |
 | coffee-1055 | 0:04 | Missed exit | Three people stand close together at the far door in the first seconds. The app loses one of them. |
 | coffee-1055 | 4:02 | False exit, main door | One number moves from a man to a woman as they pass a group. The track ends a few seconds later. |
-| coffee-1055 | 4:46 | False entry, middle door | Only a head shows behind a group in front of the door. It gets a new number. |
-| coffee-1055 | 4:56 | False entry, middle door | The same group and the same cause, 10 seconds later. |
+| coffee-1055 | 4:56 | False entry, middle door | Only a head shows behind a group in front of the door. It gets a new number. |
 
-All eight errors happen when people hide each other or stand close together. Six are extra events and two are missed events, so the door totals
+All seven errors happen when people hide each other or stand close together. Five are extra events and two are missed events, so the door totals
 are a little too high. A camera above the door would show each person more clearly.
