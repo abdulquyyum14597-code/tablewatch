@@ -16,7 +16,7 @@ from app import agent, numbers, tools
 
 HERE = Path(__file__).parent
 SAVED = HERE / "data" / "agent_answers.jsonl"
-STILLS = 5  # the most pictures that Groq accepts in one request
+STILLS = 3  # the most pictures that Groq accepts in one request
 
 
 def right(q: dict, answer: str) -> bool:

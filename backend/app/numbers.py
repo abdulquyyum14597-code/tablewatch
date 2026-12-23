@@ -44,6 +44,9 @@ def find(text: str) -> set[tuple[str, float]]:
     take(r"#\s?(\d+)", "id", lambda m: m[1])
     part = r"(\d+(?:\.\d+)?)[ -]?"
     minutes, seconds = rf"{part}(?:minutes?|mins?|m)\b", rf"{part}(?:seconds?|secs?|s)\b"
+    moment = r"\b(?:at|in the first|during the first) "  # 'at 45 seconds' is the moment 0:45, not a length
+    take(rf"{moment}{minutes},?(?: and)? {seconds}", "clock", lambda m: float(m[1]) * 60 + float(m[2]))
+    take(rf"{moment}{seconds}", "clock", lambda m: m[1])
     take(rf"{minutes},?(?: and)? {seconds}", "span", lambda m: float(m[1]) * 60 + float(m[2]))
     take(rf"{part}(?:hours?|hrs?|h)\b", "span", lambda m: float(m[1]) * 3600)
     take(minutes, "span", lambda m: float(m[1]) * 60)

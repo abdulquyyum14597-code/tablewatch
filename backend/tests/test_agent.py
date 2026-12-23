@@ -67,6 +67,11 @@ def test_null_means_left_out(video):
     assert zone_stats["parameters"]["properties"]["zone"]["type"] == ["string", "null"]
 
 
+def test_answer_may_name_the_part_that_was_searched(video):
+    c = FakeClient({"tool": "count_people", "args": {"end": 30}}, "In the first 30 seconds, at most 1 person is there.")
+    assert agent.ask(video(), "How many in the first 30 seconds?", c)["answer"].startswith("In the first 30")
+
+
 def test_second_ask_uses_the_cache(video):
     vid = video()
     agent.ask(vid, "How many people?", FakeClient({"tool": "count_people"}, "At most 2 people."))
@@ -89,6 +94,9 @@ def test_second_ask_uses_the_cache(video):
         ("1 minute and 34 seconds", {"wait": "1 min 34 s"}, True),
         ("1\u202fmin\u202f34\u202fs", {"wait": "1 min 34 s"}, True),
         ("a 34\u2011second wait", {"wait": "34 seconds"}, True),
+        ("At 45 seconds, 3 people are in view.", {"t": "0:45", "n": 3}, True),
+        ("At 1 minute and 5 seconds she left.", {"t": "1:05"}, True),
+        ("They waited 45 seconds.", {"t": "0:45"}, False),
         ("5 guests", {"t": "0:05"}, False),
         ("5 guests", {"person": 5}, False),
         ("#5 stayed longest", {"person": 5}, True),

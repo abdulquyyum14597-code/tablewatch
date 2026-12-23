@@ -144,6 +144,9 @@ def run_tool(scene: Scene, name: str, arguments: str, client) -> tuple[dict, dic
         args = {k: v for k, v in (json.loads(arguments or "{}") or {}).items() if v is not None}
         if name == "inspect_people":
             args["see"] = lambda **kw: _call(client, **kw)
-        return TOOLS[name](scene, **args)
+        result, seen = TOOLS[name](scene, **args)
+        if "error" not in result and ("start" in args or "end" in args):
+            result["from"], result["to"] = map(clock, scene.window(args.get("start"), args.get("end")))
+        return result, seen
     except (AttributeError, KeyError, TypeError, ValueError) as e:
         return {"error": f"The tool could not run: {type(e).__name__}"}, None
