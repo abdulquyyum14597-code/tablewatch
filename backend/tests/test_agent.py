@@ -6,7 +6,7 @@ import pytest
 
 from app import agent, numbers, tools
 from app.tools import Scene, show_moment
-from tests.conftest import person
+from tests.conftest import TABLE, person
 
 
 class FakeClient:
@@ -60,6 +60,13 @@ def test_bad_tool_or_arguments_do_not_crash(video):
     assert agent.ask(video(), "Eh?", c)["answer"] == agent.CANNOT_TELL
 
 
+def test_null_means_left_out(video):
+    c = FakeClient({"tool": "zone_stats", "args": {"zone": None}}, "Table 1 waited 25 seconds.")
+    assert agent.ask(video(), "How long was the wait?", c)["answer"] == "Table 1 waited 25 seconds."
+    zone_stats = next(s["function"] for s in agent.SPECS if s["function"]["name"] == "zone_stats")
+    assert zone_stats["parameters"]["properties"]["zone"]["type"] == ["string", "null"]
+
+
 def test_second_ask_uses_the_cache(video):
     vid = video()
     agent.ask(vid, "How many people?", FakeClient({"tool": "count_people"}, "At most 2 people."))
@@ -80,6 +87,8 @@ def test_second_ask_uses_the_cache(video):
         ("They waited twenty-five minutes.", {"wait": "25 seconds"}, False),
         ("They waited twenty-five seconds.", {"wait": "25 seconds"}, True),
         ("1 minute and 34 seconds", {"wait": "1 min 34 s"}, True),
+        ("1\u202fmin\u202f34\u202fs", {"wait": "1 min 34 s"}, True),
+        ("a 34\u2011second wait", {"wait": "34 seconds"}, True),
         ("5 guests", {"t": "0:05"}, False),
         ("5 guests", {"person": 5}, False),
         ("#5 stayed longest", {"person": 5}, True),
@@ -119,6 +128,14 @@ def test_failed_tool_is_not_support_for_an_answer(video):
 def test_proof_follows_the_time_in_the_answer(video):
     c = FakeClient({"tool": "zone_stats"}, "The guest sat down at 0:05.")
     assert agent.ask(video(), "When did they sit?", c)["proof"]["t"] == 5
+
+
+def test_doors_have_a_total_because_the_ai_may_not_add(video):
+    boxes = person(1, 5, 8, x=0.2) + person(1, 8.2, 40, x=0.9) + person(2, 10, 13, x=0.2) + person(2, 13.2, 40, x=0.8)
+    doors = [{"name": n, "kind": "door", "poly": TABLE["poly"]} for n in ("Door A", "Door B")]
+    result = tools.zone_stats(Scene(video(boxes=boxes, zones=doors, staff=[])))[0]
+    each = [z["entries"] for z in result["zones"]]
+    assert each[0] > 0 and result["all_doors"]["entries"] == sum(each)
 
 
 def test_empty_picture_has_no_people(video):

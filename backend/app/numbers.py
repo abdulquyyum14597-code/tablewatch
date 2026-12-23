@@ -1,6 +1,7 @@
 """Finds numbers in text and tool results, with their kind, so 25 seconds, 0:25, #25 and 25 people never match."""
 
 import re
+import unicodedata
 
 SMALL = (
     "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen "
@@ -17,7 +18,9 @@ NOT_EVIDENCE = {"object", "role", "reason", "warning", "note", "error", "name", 
 
 def _digits(text: str) -> str:
     """Number words to digits. A bare 'one' stays: it is often not a number ('no one', 'one of them')."""
-    text = re.sub(r"(?<=\d),(?=\d{3}\b)", "", text.lower())
+    text = unicodedata.normalize("NFKC", text.lower())  # the AI writes '1 min' with a special narrow space
+    text = re.sub(r"[\u2010-\u2015\u2212]", "-", text)
+    text = re.sub(r"(?<=\d),(?=\d{3}\b)", "", text)
     text = re.sub(r"\ba (?=dozen|couple|pair|hundred)", "", text)
     text = re.sub(r"\b(only|just|exactly|is|was|at most|at least|about) (one|a single)\b", r"\1 1", text)
     text = re.sub(r"\bone (?=(?:hour|minute|min|second|sec)s?\b)", "1 ", text)

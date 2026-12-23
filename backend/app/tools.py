@@ -100,6 +100,7 @@ def zone_stats(scene: Scene, zone=None) -> tuple[dict, dict | None]:
                 {
                     "sat_down": clock(e["start"]),
                     "left": "still there at the end" if e["end"] > scene.meta["duration"] - 1 else clock(e["end"]),
+                    "stayed": span(e["end"] - e["start"]),
                     "most_guests": e["most_guests"],
                     "staff_came_after": "no staff visit seen" if e["wait_s"] is None else span(e["wait_s"]),
                 }
@@ -126,6 +127,9 @@ def zone_stats(scene: Scene, zone=None) -> tuple[dict, dict | None]:
             moments += [(0, e["t"], z["name"]) for e in evs]
         out.append(item)
     result = {"zones": out}
+    doors = [z for z in out if z["kind"] == "door"]
+    if len(doors) > 1:  # the AI must not add them up itself
+        result["all_doors"] = {k: sum(d[k] for d in doors) for k in ("entries", "exits")}
     if not scene.staff:
         result["warning"] = NO_STAFF
     if not moments:
@@ -349,7 +353,14 @@ _TIME = {
 _ROLE = {"role": {"type": "string", "enum": ["any", "customer", "staff"]}}
 
 
+def _or_null(prop: dict) -> dict:
+    out = {**prop, "type": [prop["type"], "null"]}
+    return {**out, "enum": [*prop["enum"], None]} if "enum" in prop else out
+
+
 def _spec(name: str, text: str, props: dict, required=()) -> dict:
+    # The AI often sends null for a value it leaves out, and Groq refuses the whole request if the type forbids it.
+    props = {k: v if k in required else _or_null(v) for k, v in props.items()}
     params = {"type": "object", "properties": props, "required": list(required)}
     return {"type": "function", "function": {"name": name, "description": text, "parameters": params}}
 

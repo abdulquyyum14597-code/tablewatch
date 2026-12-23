@@ -33,7 +33,9 @@ def system_prompt(scene: Scene) -> str:
         "Rules:\n"
         "- Call a tool for every fact. Never count, add, subtract or estimate yourself.\n"
         "- Copy numbers and times exactly as the tools give them.\n"
-        "- Answer in one to three short, plain sentences, with no Markdown. Call people '#12', by their number.\n"
+        "- For a total over all doors, call zone_stats without a zone and use all_doors.\n"
+        "- Answer in one to three short, plain sentences, with no Markdown.\n"
+        "- If a tool gives a person's number, write it with a # sign. If not, say 'the guest' or 'staff'.\n"
         "- If a result has a warning, a note that matters, or ai_judgement, say so in a few words.\n"
         f"- If the tools cannot answer, say: {CANNOT_TELL} Then say what is missing.\n"
         "- Do not identify anyone or guess ethnicity, religion or health."
@@ -135,7 +137,7 @@ def pick_proof(scene: Scene, proofs: list[dict], text: str) -> dict | None:
 
 def run_tool(scene: Scene, name: str, arguments: str, client) -> tuple[dict, dict | None]:
     try:
-        args = json.loads(arguments or "{}") or {}
+        args = {k: v for k, v in (json.loads(arguments or "{}") or {}).items() if v is not None}
         if name == "inspect_people":
             args["see"] = lambda **kw: _call(client, **kw)
         return TOOLS[name](scene, **args)
