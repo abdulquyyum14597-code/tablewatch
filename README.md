@@ -41,6 +41,16 @@ The pass marks were fixed before the first score, in [gates.json](backend/evals/
 
 Tracking is scored with the official TrackEval code on MOT17, a standard benchmark of crowded street video. Doors and purchases are scored against the official labels of the MEVA dataset, which somebody else made.
 
+| What was measured | Data | Score | Pass mark |
+|---|---|---|---|
+| Following people (HOTA, 0 to 100) | MOT17, 3 fixed-camera videos at 5 frames a second | 49.0 | 34.0 |
+| Counting people in a picture | MOT17, 363 pictures | 15% average error | 19% |
+| Counting people in a picture | Coffee clips, 20 pictures counted by hand | 8% average error | 19% |
+| Door visits (F1, 0 to 1) | MEVA labels, 22 visits in 2 clips | 0.83 | 0.70 |
+| Purchases seen at the counter | MEVA labels, 12 purchases in 2 clips | 12 of 12 | 80% |
+
+The door rules were adjusted on those same two coffee clips, so the last two rows are optimistic. A third clip was kept aside and will be scored once, when the code is final. The benchmark for the AI's answers is still running.
+
 ## Limits
 
 - Wait times need a fixed camera, and you have to mark the tables and one staff member first.
