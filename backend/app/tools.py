@@ -72,8 +72,11 @@ NO_STAFF = "No staff are marked, so everyone is treated as a customer."
 
 def count_people(scene: Scene, role="any", start=None, end=None) -> tuple[dict, dict]:
     a, b = scene.window(start, end)
-    ids = scene.ids(role)
-    c = events.people_count(scene.boxes, ids, a, b, scene.meta.get("step", 0.2))
+    ids, step = scene.ids(role), scene.meta.get("step", 0.2)
+    if b - a < step and scene.boxes:  # one moment can fall between two samples
+        near = min((x[0] for x in scene.boxes), key=lambda t: abs(t - a))
+        a = b = near if abs(near - a) <= 0.5 else a
+    c = events.people_count(scene.boxes, ids, a, b, step)
     result = {
         "role": role,
         "most_at_one_time": c["peak"],
@@ -91,7 +94,7 @@ def zone_stats(scene: Scene, zone=None) -> tuple[dict, dict | None]:
     if not scene.zones:
         return {"error": "No tables, counters or doors are marked in this video."}, None
     wanted = [z for z in scene.zones if zone and zone.lower() in z["name"].lower()] or scene.zones
-    out, moments = [], []  # moments: (how much it matters, time, area)
+    out, moments = [], []  # moments: (how much it matters, time, area, event)
     for z in wanted:
         evs = events.zone_events(scene.boxes, scene.staff, z)
         item = {"name": z["name"], "kind": z["kind"]}
@@ -108,8 +111,8 @@ def zone_stats(scene: Scene, zone=None) -> tuple[dict, dict | None]:
             ]
             for e in evs:
                 wait = e["end"] - e["start"] if e["wait_s"] is None else e["wait_s"]
-                moments.append((wait, e["start"] if e["served_at"] is None else e["served_at"], z["name"]))
-                moments.append((-1, e["start"], z["name"]))
+                moments.append((wait, e["start"] if e["served_at"] is None else e["served_at"], z["name"], ""))
+                moments.append((-1, e["start"], z["name"], ""))
         elif z["kind"] == "counter":
             stays = [e["stay_s"] for e in evs]
             item["visits"] = len(stays)
@@ -121,23 +124,24 @@ def zone_stats(scene: Scene, zone=None) -> tuple[dict, dict | None]:
                     clock(longest["start"]),
                 )
                 item["note"] = "Someone the camera lost for a while can count as two visits."
-                moments += [(e["stay_s"], e["start"], z["name"]) for e in evs]
+                moments += [(e["stay_s"], e["start"], z["name"], "") for e in evs]
         else:
             for kind in ("entry", "exit"):
                 ts = [e["t"] for e in evs if e["type"] == kind]
                 item["entries" if kind == "entry" else "exits"] = len(ts)
                 item[f"{kind}_times"] = [clock(t) for t in ts]
-            moments += [(0, e["t"], z["name"]) for e in evs]
+            moments += [(0, e["t"], z["name"], e["type"]) for e in evs]
         out.append(item)
     result = {"zones": out}
     doors = [z for z in out if z["kind"] == "door"]
-    if len(doors) > 1:  # the AI must not add them up itself
+    # the AI must not add them up itself, and a part of the doors is not a total
+    if len(doors) > 1 and len(doors) == sum(z["kind"] == "door" for z in scene.zones):
         result["all_doors"] = {k: sum(d[k] for d in doors) for k in ("entries", "exits")}
     if not scene.staff:
         result["warning"] = NO_STAFF
     if not moments:
         return result, None
-    first, *others = [{"t": t, "area": area} for _, t, area in sorted(moments, reverse=True)]
+    first, *others = [{"t": t, "area": area, "event": event} for _, t, area, event in sorted(moments, reverse=True)]
     return result, {**first, "boxes": scene.boxes_at(first["t"]), "others": others}
 
 

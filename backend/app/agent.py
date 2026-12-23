@@ -2,6 +2,7 @@
 
 import json
 import os
+import re
 
 from app import numbers, store
 from app.tools import SPECS, TOOLS, Scene, clock
@@ -74,9 +75,10 @@ def ask(vid: str, question: str, client=None) -> dict:
     names = [z["name"] for z in scene.zones]
     messages = [{"role": "system", "content": system_prompt(scene)}, {"role": "user", "content": question}]
     steps, known, proofs, retried = [], set(), [], False
-    text, refused = CANNOT_TELL, True
+    text, refused, backup = CANNOT_TELL, True, False
     for _ in range(MAX_STEPS):
         r = _call(client, model=TEXT_MODEL, messages=messages, tools=SPECS, temperature=0, max_tokens=1500)
+        backup |= getattr(r, "model", None) == BACKUP_MODEL
         msg = r.choices[0].message
         if msg.tool_calls:
             messages.append(
@@ -88,7 +90,7 @@ def ask(vid: str, question: str, client=None) -> dict:
             )
             for call in msg.tool_calls:
                 result, seen = run_tool(scene, call.function.name, call.function.arguments, client)
-                proofs += [seen] if seen else []
+                proofs += [{**seen, "numbers": numbers.evidence(result)}] if seen else []
                 known |= numbers.evidence(result)
                 steps.append({"tool": call.function.name, "args": call.function.arguments, "result": result})
                 messages.append({"role": "tool", "tool_call_id": call.id, "content": json.dumps(result)})
@@ -122,21 +124,30 @@ def ask(vid: str, question: str, client=None) -> dict:
     }
     now = store.load_meta(vid)
     same_setup = all(now.get(k) == scene.meta.get(k) for k in ("zones", "staff", "roles"))
-    if same_setup and not refused and not any("error" in s["result"] for s in steps):
+    # a weaker answer from the backup model must not stay after the main model is back
+    if same_setup and not refused and not backup and not any("error" in s["result"] for s in steps):
         store.cache_answer(vid, _key(question), out)
     return out
 
 
 def pick_proof(scene: Scene, proofs: list[dict], text: str) -> dict | None:
-    """The moment that the answer talks about: a time it states, an area it names, then the kind of area."""
-    clocks = {v for kind, v in numbers.find(text) if kind == "clock"}
+    """The moment that the answer talks about: a time it states, an area it names, then the kind of area or event."""
+    found = numbers.find(numbers.without_names(text, [z["name"] for z in scene.zones]))
+    clocks = {v for kind, v in found if kind in ("clock", "at")}
+    counts = {x for x in found if x[0] == "plain"}
     kinds = {z["name"]: z["kind"] for z in scene.zones}
     said = text.lower()
+    event = {
+        "entry": bool(re.search(r"\b(came|come|enter\w*|entries|arrived)\b", said)),
+        "exit": bool(re.search(r"\b(left|leave|went out|exit\w*)\b", said)),
+    }
     best, top = None, -1
     for p in proofs:
+        measured = 0.5 * bool(counts & p.get("numbers", set()))  # this tool gave a count in the answer
         for m in [p, *p.get("others", [])]:
             area = m.get("area", "\0")
             score = 4 * (int(m["t"]) in clocks) + 2 * (area.lower() in said) + (kinds.get(area, "\0") in said)
+            score += event.get(m.get("event"), False) + measured
             if score > top or (score == top and m is p):
                 best, top = m, score
     if best is None:
@@ -147,6 +158,8 @@ def pick_proof(scene: Scene, proofs: list[dict], text: str) -> dict | None:
 def run_tool(scene: Scene, name: str, arguments: str, client) -> tuple[dict, dict | None]:
     try:
         args = {k: v for k, v in (json.loads(arguments or "{}") or {}).items() if v is not None}
+        if max(float(args.get("start", 0)), float(args.get("time", 0))) > scene.meta["duration"]:
+            return {"error": "That is after the end of the video.", "video_ends": clock(scene.meta["duration"])}, None
         if name == "inspect_people":
             args["see"] = lambda **kw: _call(client, **kw)
         result, seen = TOOLS[name](scene, **args)
