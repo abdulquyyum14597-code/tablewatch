@@ -37,9 +37,15 @@ class Scene:
         self.boxes = events.steady(store.load_boxes(vid))
         con = store.connect(vid)
         clothing = {r[0]: json.loads(r[1]) for r in con.execute("SELECT tid, clothing FROM people")}
+        looks: dict[int, dict] = {}
+        for tid, second, h in con.execute("SELECT tid, second, clothing FROM looks"):
+            looks.setdefault(tid, {})[second] = json.loads(h)
         con.close()
         manual = {int(k): v for k, v in self.meta.get("roles", {}).items()}
         self.staff = events.staff_ids(clothing, self.meta.get("staff", []), manual)
+        refs = [clothing[p] for p in self.meta.get("staff", []) if clothing.get(p)]
+        sure = {t for t, role in manual.items() if role == "staff"}
+        self.boxes = events.split_staff(self.boxes, looks, self.staff - sure, refs)
         self.people = set(events.by_track(self.boxes))
         self.zones = self.meta.get("zones", [])
 

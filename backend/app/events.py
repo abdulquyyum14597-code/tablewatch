@@ -14,6 +14,7 @@ MIN_AWAY_S = 2.0  # someone who leaves a doorway for less than this did not come
 DOORSTEP = 0.15  # of a person's height; 0.1, 0.15 and 0.2 score 0.74, 0.81 and 0.74 on the tuning clips
 JOIN_S = 3.0  # a track that starts this soon after another one ended nearby can be the same person
 WHOLE_S = 1.5  # how far around a moment to look for a person's full height
+OTHER_CLOTHES_S = 5  # staff who do not match their clothes for this long are somebody else
 MIN_TRACK_S = 1.0  # shorter tracks are mostly false detections
 
 
@@ -49,6 +50,36 @@ def by_track(boxes: list[tuple]) -> dict[int, list[tuple]]:
     for b in boxes:
         tracks[b[1]].append(b)
     return {k: v for k, v in tracks.items() if v[-1][0] - v[0][0] >= MIN_TRACK_S}
+
+
+def one_box_each(boxes: list[tuple]) -> list[tuple]:
+    """Without second boxes on one person. YOLO26 can give a whole body and its upper half as two people.
+
+    Both boxes start at the same head and one is inside the other. Two real people have heads in different places.
+    """
+    seen, at = defaultdict(int), defaultdict(list)
+    for b in boxes:
+        seen[b[1]] += 1
+        at[b[0]].append(b)
+    out = []
+    for t in sorted(at):
+        kept = []
+        for b in sorted(at[t], key=lambda b: -seen[b[1]]):  # the number that lives longest stays
+            if not any(same_body(b, k) for k in kept):
+                kept.append(b)
+        out += kept
+    return out
+
+
+def same_body(a: tuple, b: tuple) -> bool:
+    (_, _, ax1, ay1, ax2, ay2), (_, _, bx1, by1, bx2, by2) = a, b
+    w, h = min(ax2, bx2) - max(ax1, bx1), min(ay2, by2) - max(ay1, by1)
+    if w <= 0 or h <= 0:
+        return False
+    inner = w * h / min((ax2 - ax1) * (ay2 - ay1), (bx2 - bx1) * (by2 - by1))
+    heads = abs(ay1 - by1) / max(ay2 - ay1, by2 - by1)
+    middles = abs(ax1 + ax2 - bx1 - bx2) / 2 / max(ax2 - ax1, bx2 - bx1)
+    return inner >= 0.85 and heads <= 0.06 and middles <= 0.25
 
 
 def join_tracks(boxes: list[tuple], clothing: dict[int, list[float]]) -> dict[int, int]:
@@ -199,6 +230,30 @@ def same_clothes(h: list[float], ref: list[float]) -> bool:
     if share < 0.25:
         return sum(map(min, h, ref)) >= 0.85
     return sum(min(h[i], ref[i]) for i in colour) / share >= 0.5
+
+
+def split_staff(
+    boxes: list[tuple], looks: dict[int, dict[int, list[float]]], staff: set[int], refs: list
+) -> list[tuple]:
+    """Gives a new number to the part of a staff track in which the person clearly wears something else.
+
+    The tracker can jump from a guest to the staff member who walks past. `looks` has the clothes for each second.
+    """
+    colour = [i for i in range(36) if i not in (0, 3)]
+    if not refs or any(sum(r[i] for i in colour) < 0.25 for r in refs):
+        return boxes  # dark clothes are too common to say that this is somebody else
+    fresh = max((b[1] for b in boxes), default=0) + 1
+    number = {}
+    for tid in sorted(staff & set(looks)):
+        other = [
+            s
+            for s, h in sorted(looks[tid].items())
+            if all(sum(min(h[i], r[i]) for i in colour) < 0.25 * sum(r[i] for i in colour) for r in refs)
+        ]
+        for a, b in intervals(other, 1, OTHER_CLOTHES_S - 1):
+            number |= {(tid, s): fresh for s in range(int(a), int(b) + 1)}
+            fresh += 1
+    return [(b[0], number.get((b[1], int(b[0])), b[1]), *b[2:]) for b in boxes]
 
 
 def staff_ids(clothing: dict[int, list[float]], picked: list[int], manual: dict[int, str]) -> set[int]:

@@ -78,7 +78,7 @@ def analyze(vid: str) -> dict:
     store.update_meta(vid, step=step / fps)
     model = YOLO(MODEL)
     cap = cv2.VideoCapture(str(path))
-    rows, best, hists = [], {}, defaultdict(list)
+    rows, clothes = [], {}
     i = 0
     while cap.grab():
         if i % step == 0:
@@ -93,31 +93,48 @@ def analyze(vid: str) -> dict:
                     crop = img[max(0, int(y1)) : int(y2), max(0, int(x1)) : int(x2)]
                     if crop.size == 0:
                         continue
-                    hists[tid].append(clothing_histogram(crop))
-                    if tid not in best or crop.size > best[tid][0]:
-                        best[tid] = (crop.size, t)
+                    clothes[t, tid] = clothing_histogram(crop)
             if i % (step * 25) == 0:
                 store.update_meta(vid, progress=round(i / fps / duration, 2))
         i += 1
     cap.release()
 
+    save(vid, rows, clothes)
+    return store.update_meta(vid, status="ready", progress=1)
+
+
+def save(vid: str, rows: list[tuple], clothes: dict[tuple[float, int], np.ndarray]) -> None:
+    """Cleans the tracks and stores them. `clothes` has a histogram for each (time, person)."""
+    rows = events.one_box_each(rows)
+    hists = defaultdict(list)
+    for t, tid, *_ in rows:
+        if (t, tid) in clothes:
+            hists[tid].append(clothes[t, tid])
     same = events.join_tracks(rows, {k: np.mean(h, axis=0) for k, h in hists.items()})
-    rows = [(t, same.get(tid, tid), *xy) for t, tid, *xy in rows]
-    for tid, first in same.items():
-        if tid != first:
-            hists[first] += hists.pop(tid)
-            best[first] = max(best[first], best.pop(tid))
+    looks, best = defaultdict(lambda: defaultdict(list)), {}
+    for i, (t, tid, x1, y1, x2, y2) in enumerate(rows):
+        first = same.get(tid, tid)
+        rows[i] = (t, first, x1, y1, x2, y2)
+        if (t, tid) in clothes:
+            looks[first][int(t)].append(clothes[t, tid])
+        best[first] = max(best.get(first, (0, 0)), ((x2 - x1) * (y2 - y1), t))
 
     con = store.connect(vid)
     with con:
-        con.executescript("DELETE FROM boxes; DELETE FROM people; DELETE FROM answers;")
+        con.executescript("DELETE FROM boxes; DELETE FROM people; DELETE FROM looks; DELETE FROM answers;")
         con.executemany("INSERT INTO boxes VALUES(?,?,?,?,?,?)", rows)
-        con.executemany(
-            "INSERT INTO people VALUES(?,?,?)",
-            [(k, json.dumps(np.mean(hists[k], axis=0).round(4).tolist()), v[1]) for k, v in best.items()],
-        )
+        people, seconds = [], []
+        for tid, by_second in looks.items():
+            every = [h for hs in by_second.values() for h in hs]
+            people.append((tid, as_json(every), best[tid][1]))
+            seconds += [(tid, s, as_json(hs)) for s, hs in by_second.items()]
+        con.executemany("INSERT INTO people VALUES(?,?,?)", people)
+        con.executemany("INSERT INTO looks VALUES(?,?,?)", seconds)
     con.close()
-    return store.update_meta(vid, status="ready", progress=1)
+
+
+def as_json(hists: list[np.ndarray]) -> str:
+    return json.dumps(np.mean(hists, axis=0).round(4).tolist())
 
 
 def add_sample(vid: str, src: str, name: str, credit: str) -> None:

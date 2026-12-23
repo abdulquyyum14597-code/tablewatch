@@ -1,7 +1,7 @@
 import pytest
 
 from app import events
-from tests.conftest import TABLE, clothes, person
+from tests.conftest import BLUE, RED, TABLE, clothes, person
 
 POLY = TABLE["poly"]
 
@@ -119,3 +119,19 @@ def test_people_far_apart_or_there_together_are_not_joined():
 def test_entry_counts_even_if_the_person_later_ends_in_a_doorway():
     boxes = person(1, 0, 1) + person(1, 1.2, 20, x=0.8) + person(1, 20.2, 21)
     assert [e["type"] for e in events.door_events(boxes, set(), POLY)] == ["entry", "exit"]
+
+
+def test_a_second_box_on_the_same_body_is_dropped():
+    whole = person(1, 0, 10)
+    upper = [(t, 2, x1 + 0.01, y1, x2, y2 - 0.15) for t, _, x1, y1, x2, y2 in whole[10:40]]
+    behind = [(t, 3, x1 + 0.02, y1 - 0.08, x2 + 0.02, y2 - 0.1) for t, _, x1, y1, x2, y2 in whole]
+    assert {b[1] for b in events.one_box_each(whole + upper + behind)} == {1, 3}
+
+
+def test_a_staff_track_that_starts_on_a_guest_is_split():
+    boxes = person(5, 0, 30) + person(6, 0, 30, x=0.8)
+    looks = {5: {s: BLUE if s < 12 else RED for s in range(31)}, 6: {s: RED for s in range(31)}}
+    out = events.split_staff(boxes, looks, {5, 6}, [RED])
+    assert {b[1] for b in out if b[0] < 12} == {7, 6} and {b[1] for b in out if b[0] >= 12} == {5, 6}
+    looks[5] = {s: BLUE if s < 3 else RED for s in range(31)}  # too short: somebody else can hide the staff
+    assert events.split_staff(boxes, looks, {5, 6}, [RED]) == boxes

@@ -53,6 +53,7 @@ def connect(vid: str) -> sqlite3.Connection:
     con.executescript(
         """CREATE TABLE IF NOT EXISTS boxes(t REAL, tid INTEGER, x1 REAL, y1 REAL, x2 REAL, y2 REAL);
         CREATE TABLE IF NOT EXISTS people(tid INTEGER PRIMARY KEY, clothing TEXT, best_t REAL);
+        CREATE TABLE IF NOT EXISTS looks(tid INTEGER, second INTEGER, clothing TEXT);
         CREATE TABLE IF NOT EXISTS answers(question TEXT PRIMARY KEY, answer TEXT);"""
     )
     return con

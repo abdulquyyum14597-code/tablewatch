@@ -1,6 +1,7 @@
 """Tracking and counting scores on MOT17. Runs the app's own `add_sample`, so it uses the settings that users get."""
 
 import hashlib
+import inspect
 import json
 import shutil
 import subprocess
@@ -22,6 +23,8 @@ EVERY_FRAME = 25  # the app makes 25 fps video. We label the frames 25 fps, so i
 
 def settings(fps: int) -> str:
     code = hashlib.sha256(Path(analyze.__file__).read_bytes())
+    for part in (events.one_box_each, events.same_body, events.join_tracks):
+        code.update(inspect.getsource(part).encode())
     if Path(analyze.TRACKER).exists():
         code.update(Path(analyze.TRACKER).read_bytes())
     return f"{analyze.MODEL} {analyze.IMGSZ} {Path(analyze.TRACKER).name} {fps}fps {code.hexdigest()[:8]}"
