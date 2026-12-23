@@ -91,6 +91,23 @@ def test_backup_model_answers_when_the_main_one_is_used_up(video):
     assert used[:2] == [agent.TEXT_MODEL, agent.BACKUP_MODEL]
 
 
+def test_a_limit_per_minute_is_waited_for(video, monkeypatch):
+    c = FakeClient({"tool": "zone_stats"}, "Table 1 waited 25 seconds.")
+    waits, used = [], []
+    monkeypatch.setattr(agent.time, "sleep", waits.append)
+
+    def create(**kw):
+        used.append(kw["model"])
+        if len(used) == 1:
+            r = httpx.Response(429, headers={"retry-after": "2"}, request=httpx.Request("POST", "http://x"))
+            raise groq.RateLimitError("slow down", response=r, body=None)
+        return c.create(**kw)
+
+    client = NS(chat=NS(completions=NS(create=create)))
+    assert agent.ask(video(), "How long?", client)["answer"] == "Table 1 waited 25 seconds."
+    assert waits == [2.5] and set(used) == {agent.TEXT_MODEL}
+
+
 def test_giving_up_without_a_tool_gets_one_more_chance(video):
     c = FakeClient(agent.CANNOT_TELL, {"tool": "zone_stats"}, "Table 1 waited 25 seconds.")
     assert agent.ask(video(), "How long?", c)["answer"] == "Table 1 waited 25 seconds."

@@ -3,6 +3,7 @@
 import json
 import os
 import re
+import time
 
 from app import numbers, store
 from app.tools import SPECS, TOOLS, Scene, clock
@@ -10,6 +11,7 @@ from app.tools import SPECS, TOOLS, Scene, clock
 TEXT_MODEL = os.environ.get("TEXT_MODEL", "openai/gpt-oss-120b")
 BACKUP_MODEL = os.environ.get("BACKUP_MODEL", "openai/gpt-oss-20b")  # has its own daily limit
 MAX_STEPS = 5
+MAX_WAIT_S = 15  # a visitor waits this long for a limit per minute
 CANNOT_TELL = "I can't tell from this video."
 
 
@@ -24,7 +26,7 @@ class Unavailable(Exception):
 def make_client():
     from groq import Groq
 
-    return Groq(max_retries=1, timeout=40)
+    return Groq(max_retries=0, timeout=40)
 
 
 def system_prompt(scene: Scene) -> str:
@@ -48,14 +50,22 @@ def system_prompt(scene: Scene) -> str:
 def _call(client, **kwargs):
     import groq
 
-    try:
-        return client.chat.completions.create(**kwargs)
-    except groq.RateLimitError as e:
-        if kwargs["model"] == TEXT_MODEL and BACKUP_MODEL:
-            return _call(client, **{**kwargs, "model": BACKUP_MODEL})
-        raise RateLimited from e
-    except groq.APIError as e:
-        raise Unavailable from e
+    for left in (3, 2, 1, 0):
+        try:
+            return client.chat.completions.create(**kwargs)
+        except groq.RateLimitError as e:
+            wait = float(e.response.headers.get("retry-after") or 999)
+            if left and wait <= MAX_WAIT_S:  # the limit for this minute, not for the day
+                time.sleep(wait + 0.5)
+                continue
+            if kwargs["model"] == TEXT_MODEL and BACKUP_MODEL:
+                return _call(client, **{**kwargs, "model": BACKUP_MODEL})
+            raise RateLimited from e
+        except (groq.APIConnectionError, groq.InternalServerError) as e:
+            if left < 3:
+                raise Unavailable from e
+        except groq.APIError as e:
+            raise Unavailable from e
 
 
 def _key(question: str) -> str:
