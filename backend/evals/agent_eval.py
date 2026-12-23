@@ -106,7 +106,7 @@ def main() -> dict:
     if not os.environ.get("GROQ_API_KEY"):
         return {"not_run": f"no GROQ_API_KEY. {len(questions)} questions are ready"}
     agent.BACKUP_MODEL = ""  # the scores belong to one model
-    agent.MAX_WAIT_S = 90
+    agent.MAX_WAIT_S = 1000  # the daily limit gives one request back every 14.4 minutes
     agent.cached = lambda *_: None  # a saved demo answer must not count as a new one
     client = agent.make_client()
     models = f"{agent.TEXT_MODEL} + {tools.VISION_MODEL}"
