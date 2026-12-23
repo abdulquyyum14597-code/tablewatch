@@ -122,12 +122,15 @@ def ask(vid: str, question: str, client=None) -> dict:
 
 
 def pick_proof(scene: Scene, proofs: list[dict], text: str) -> dict | None:
-    """The moment that the answer talks about: a time it states, then an area it names, then the last tool."""
+    """The moment that the answer talks about: a time it states, an area it names, then the kind of area."""
     clocks = {v for kind, v in numbers.find(text) if kind == "clock"}
+    kinds = {z["name"]: z["kind"] for z in scene.zones}
+    said = text.lower()
     best, top = None, -1
     for p in proofs:
         for m in [p, *p.get("others", [])]:
-            score = 2 * (int(m["t"]) in clocks) + (m.get("area", "\0").lower() in text.lower())
+            area = m.get("area", "\0")
+            score = 4 * (int(m["t"]) in clocks) + 2 * (area.lower() in said) + (kinds.get(area, "\0") in said)
             if score > top or (score == top and m is p):
                 best, top = m, score
     if best is None:

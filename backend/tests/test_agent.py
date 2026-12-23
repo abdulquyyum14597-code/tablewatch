@@ -138,6 +138,14 @@ def test_doors_have_a_total_because_the_ai_may_not_add(video):
     assert each[0] > 0 and result["all_doors"]["entries"] == sum(each)
 
 
+def test_proof_of_a_door_answer_shows_a_door(video):
+    door = {"name": "Entrance", "kind": "door", "poly": [[0.8, 0.5], [1.0, 0.5], [1.0, 1.0], [0.8, 1.0]]}
+    boxes = person(1, 5, 50) + person(3, 20, 22, x=0.9) + person(3, 22.2, 50, x=0.6)
+    c = FakeClient({"tool": "zone_stats"}, "1 person came in through the doors.")
+    r = agent.ask(video(boxes=boxes, zones=[TABLE, door], staff=[]), "How many came in?", c)
+    assert 19 <= r["proof"]["t"] <= 23
+
+
 def test_empty_picture_has_no_people(video):
     s = Scene(video(boxes=person(1, 0, 10)))
     assert show_moment(s, 30)[0]["people_in_view"] == 0
