@@ -185,7 +185,7 @@ def upload(request: Request, file: UploadFile):
                 raise ValueError("not a video")
         duration, *_ = analyze.probe(raw)
         if duration > MAX_SECONDS + 1:
-            raise HTTPException(413, f"The video is longer than {MAX_SECONDS} seconds.")
+            raise HTTPException(413, f"The video is longer than {MAX_SECONDS} seconds. Cut it shorter and try again.")
         analyze.frame_at(raw, 0)  # a damaged file can still have a readable header
     except HTTPException:
         shutil.rmtree(folder, ignore_errors=True)
@@ -225,7 +225,7 @@ def boxes(vid: str):
     """All boxes for drawing over the video: {time: [[id, x1, y1, x2, y2], ...]}"""
     ready_or_409(vid)
     out: dict[float, list] = defaultdict(list)
-    for t, tid, *xy in events.steady(store.load_boxes(vid)):
+    for t, tid, *xy in Scene(vid).boxes:
         out[t].append([tid, *(round(v, 4) for v in xy)])
     return out
 
@@ -250,6 +250,8 @@ def ask(vid: str, body: Question, request: Request):
     try:
         return agent.ask(vid, body.question)
     except agent.RateLimited:
-        raise HTTPException(429, "The free AI limit is used up for now. Try a suggested question.") from None
+        raise HTTPException(
+            429, "The free AI limit is used up for now. Please try again later. The timeline still works."
+        ) from None
     except agent.Unavailable:
         raise HTTPException(503, "The AI service did not give an answer. Please try again.") from None

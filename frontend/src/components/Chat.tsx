@@ -44,6 +44,7 @@ export function Chat({ video, onProof }: { video: Video; onProof: (p: Proof) => 
       if (answer.proof && here.current) onProof(answer.proof);
     } catch (e) {
       finish({ error: (e as Error).message });
+      setText((now) => now || question); // so it does not have to be typed again
     }
     setBusy(false);
   };

@@ -69,7 +69,7 @@ export function App() {
   const waiting = video?.status === "queued" || video?.status === "working";
   useEffect(() => {
     if (!waiting || !video) return;
-    const id = setInterval(() => open(video.id), 3000);
+    const id = setInterval(() => latest.current === video.id && open(video.id), 3000);
     return () => clearInterval(id);
   }, [waiting, video, open]);
 
@@ -207,7 +207,7 @@ export function App() {
                   {!editing && (
                     <div className="flex flex-wrap items-center gap-3">
                       <p className="mr-auto">
-                        {zones.length ? "Areas and staff are set." : "Mark your tables and staff to measure waiting times."}
+                        {!zones.length ? "Mark your tables and staff to measure waiting times." : staff.length ? "Areas and staff are set." : "Areas are set. Mark your staff too, to measure waiting times."}
                       </p>
                       <button className={`${quiet} bg-enamel`} onClick={() => (seek(time), setProof(null), setEditing("areas"))}>
                         Mark areas
@@ -219,14 +219,15 @@ export function App() {
                   )}
                   {editing === "areas" && (
                     <div className="space-y-3">
-                      <p>Add an area, then drag it over the place where people sit or stand. Drag its corner to resize it. For a door, cover the doorway down to the doorstep, but not the floor in front of it. Table stays under 8 seconds are ignored.</p>
+                      <p>Add an area, then drag it over the floor or seats where people stand or sit. The app looks at the bottom of each person, near their feet, so covering their heads is not enough. Drag its corner to resize it. For a door, cover the doorway down to the doorstep, but not the floor in front of it. Table stays under 8 seconds are ignored.</p>
                       <div className="flex flex-wrap gap-2">
                         {KINDS.map((k) => (
-                          <button key={k.kind} className={`${quiet} bg-enamel`} onClick={() => add(k.kind, k.name)}>
+                          <button key={k.kind} disabled={zones.length >= 20} className={`${quiet} bg-enamel`} onClick={() => add(k.kind, k.name)}>
                             Add {k.name.toLowerCase()}
                           </button>
                         ))}
                       </div>
+                      {zones.length >= 20 && <p className="text-sm text-quiet">20 areas is the most for one video.</p>}
                       {zones.map((z, i) => (
                         <div key={i} className="flex gap-2">
                           <input
